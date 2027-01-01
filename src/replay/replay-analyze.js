@@ -36,13 +36,13 @@ function parserMessage(buffer, code) {
   return (reason || '本地解析失败，退出码 ' + code).slice(0, 420)
 }
 
-function runParser(replayPath, outFile) {
+function runParser(replayPath, outFile, base) {
   return new Promise((resolve, reject) => {
     const args = Array.isArray(replayPath)
       ? ['-cp', [JAR, __dirname].join(path.delimiter),
           fs.existsSync(path.join(__dirname, 'LocalMerge.class')) ? 'LocalMerge' : path.join(__dirname, 'LocalMerge.java'),
-          DATA, outFile, ...replayPath]
-      : ['-jar', JAR, replayPath, '-b', DATA, '-o', outFile, '--minimap']
+          base, outFile, ...replayPath]
+      : ['-jar', JAR, replayPath, '-b', base, '-o', outFile, '--minimap']
     args.unshift('-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8')
     const child = spawn(JAVA, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
     const chunks = []
@@ -63,22 +63,8 @@ function runParser(replayPath, outFile) {
   })
 }
 
-function findDataLive(version) {
-  const parts = String(version || '').split(/[.,]/).map((n) => Number(n))
-  const major = parts[0]
-  const minor = parts[1]
-  const patch = parts[2]
-  if (!fs.existsSync(DATA)) return null
-  const dirs = fs.readdirSync(DATA).filter((name) => name.startsWith('data-') && fs.existsSync(path.join(DATA, name, 'live')))
-  const parsed = dirs.map((name) => {
-    const nums = name.slice(5).split('.').map((n) => Number(n))
-    return { name, major: nums[0], minor: nums[1], patch: nums[2], build: nums[nums.length - 1] || 0 }
-  }).filter((d) => d.major === major && d.minor === minor)
-  if (!parsed.length) return null
-  const exact = parsed.filter((d) => d.patch === patch).sort((a, b) => b.build - a.build)
-  const chosen = exact[0] || parsed.sort((a, b) => Math.abs(a.patch - patch) - Math.abs(b.patch - patch))[0]
-  return path.join(DATA, chosen.name, 'live')
-}
+const { refresh, selectData, versionOf } = require('./game-data')
+const { loadCatalog, mergeShips } = require('./ship-catalog')
 
 function loadLang(live) {
   if (langCache.has(live)) return langCache.get(live)
@@ -91,12 +77,31 @@ function loadLang(live) {
   return table
 }
 
-function loadShips(live) {
-  if (shipCache.has(live)) return shipCache.get(live)
+function versionFromLive(live) {
+  const parts = path.basename(path.dirname(live)).replace(/^data-/, '').split('.')
+  return parts.length >= 5 ? [...parts.slice(0, 3), parts.at(-1)].join('.') : ''
+}
+
+function gameDirOf(replay) {
+  return replay && path.basename(path.dirname(replay)).toLowerCase() === 'replays'
+    ? path.dirname(path.dirname(replay)) : ''
+}
+
+function loadShips(live, options = {}) {
+  const version = options.version || versionFromLive(live)
+  const gameDir = options.gameDir || gameDirOf(options.replay)
+  let catalog = null
+  try {
+    if (version) catalog = loadCatalog(version, options.archive, gameDir)
+  } catch (err) {
+    console.warn('舰船对照表补全失败', err.message)
+  }
+  const key = [live, version, options.archive || '', gameDir, catalog ? Object.keys(catalog).length : 0].join('|')
+  if (shipCache.has(key)) return shipCache.get(key)
   const file = path.join(live, 'app', 'data', 'wowsinfo.json')
   const json = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const ships = json.ships || {}
-  shipCache.set(live, ships)
+  const ships = mergeShips(json.ships || {}, catalog)
+  shipCache.set(key, ships)
   return ships
 }
 
@@ -347,7 +352,7 @@ function buildChat(events, players, table) {
   }).sort((a, b) => a.clock - b.clock)
 }
 
-async function analyzeReplay(replayPath, cacheDir) {
+async function analyzeReplay(replayPath, cacheDir, archive) {
   const files = Array.isArray(replayPath) ? replayPath : [replayPath]
   if (!files.length || files.some(file => !file || !fs.existsSync(file))) throw new Error('请选择有效的回放文件')
   if (!fs.existsSync(JAVA)) throw new Error('找不到 Java：' + JAVA)
@@ -355,11 +360,14 @@ async function analyzeReplay(replayPath, cacheDir) {
   const outFile = path.join(os.tmpdir(), `wows-replay-${randomUUID()}.json`)
   const started = Date.now()
   try {
-    const cached = await loadLocal(replayPath, outFile, { cache: cacheDir, jar: JAR, data: DATA }, runParser)
+    if (archive) await refresh(archive, files[0]).catch(err => console.warn('游戏数据扫描失败', err.message))
+    const { base, live, version } = selectData(files, archive)
+    const cached = await loadLocal(replayPath, outFile, { cache: cacheDir, jar: JAR, data: base },
+      (input, output) => runParser(input, output, base))
     const data = JSON.parse(fs.readFileSync(outFile, 'utf8'))
-    const live = findDataLive(data.version)
-    const table = live ? loadLang(live) : {}
-    const ships = live ? loadShips(live) : {}
+    if (versionOf(data.version) !== version) throw new Error('解析结果与回放构建号不一致')
+    const table = loadLang(live)
+    const ships = loadShips(live, { archive, version, replay: files[0] })
     const rawMinimap = decodeMinimap(data.minimap)
     const minimap = compactFrames(rawMinimap)
     const shots = buildShots(rawMinimap)
@@ -454,4 +462,4 @@ async function analyzeReplay(replayPath, cacheDir) {
   }
 }
 
-module.exports = { analyzeReplay, SAMPLE }
+module.exports = { analyzeReplay, SAMPLE, loadShips, loadLang, shipNames }

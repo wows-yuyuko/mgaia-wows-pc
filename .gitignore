@@ -4,3 +4,5 @@ dist/
 build/
 *.log
 temp/
+live-service.json
+shared.sqlite

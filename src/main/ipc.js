@@ -5,15 +5,19 @@ const { analyzeReplay, SAMPLE } = require('../replay/replay-analyze')
 
 const { prune } = require('../replay/cache')
 
-async function analyze(file, cache) {
+const { refresh } = require('../replay/game-data')
+
+async function analyze(file, cache, archive) {
   try {
-    return await analyzeReplay(file, cache)
+    return await analyzeReplay(file, cache, archive)
   } catch (err) {
     return { ok: false, message: err && err.message ? err.message : String(err) }
   }
 }
 
 function registerIpc(win, panel) {
+  const archive = path.join(app.getPath('userData'), 'local-game-data')
+  refresh(archive).catch(err => console.warn('游戏数据扫描失败', err.message))
   const cacheDir = path.join(app.getPath('userData'), 'local-replay-cache')
   const historyFile = path.join(app.getPath('userData'), 'replay-history.json')
   let recent = []
@@ -66,6 +70,24 @@ function registerIpc(win, panel) {
     saveRecent([...new Set([...valid, ...recent])].slice(0, 15))
     return valid
   }
+  const live = require('../live/controller').createLive(app.getPath('userData'), archive, state => {
+    const view = panel.state()
+    if (view.visible && view.kind === 'live') panel.contents()?.send('live:state', state)
+    if (!win.isDestroyed()) win.webContents.send('live:hint', !!state.battle && !state.battle.finished)
+  })
+  const liveOnly = event => fromPanel(event) && panel.ownsLive(event.sender)
+  handle('live:get', liveOnly, live.state)
+  handle('live:set', liveOnly, input => live.configure({ enabled:input.enabled, columns:input.columns, region:input.region }))
+  handle('live:clean', liveOnly, live.clean)
+  handle('live:folder', liveOnly, async () => {
+    const pick = await dialog.showOpenDialog(win, { title:'选择游戏安装目录或 replays 目录', properties:['openDirectory'] })
+    if (pick.canceled) return live.state()
+    const dir = pick.filePaths[0]
+    const folder = path.basename(dir).toLowerCase()==='replays' ? dir : path.join(dir,'replays')
+    if (!fs.statSync(folder,{throwIfNoEntry:false})?.isDirectory()) throw new Error('没有找到 replays 目录')
+    return live.configure({folder})
+  })
+
   handle('replay:drop', fromPanel, files => remember(files))
   handle('replay:snapshot', fromPanel, async () => {
     const contents = panel.contents()
@@ -108,7 +130,7 @@ function registerIpc(win, panel) {
   handle('replay:analyze', fromPanel, file => {
     const paths = Array.isArray(file) ? file : [file]
     if (!paths.length || paths.length > 15 || paths.some(p => !recent.includes(p))) return { ok: false, message: '请重新选择本地回放文件' }
-    return analyze(file, cacheDir)
+    return analyze(file, cacheDir, archive)
   })
   handle('replay:sample', fromPanel, () => analyze(SAMPLE))
   handle('record:open', fromPanel, async (payload) => {
@@ -138,6 +160,7 @@ function registerIpc(win, panel) {
   listen('local:host-request', fromPanel, (_value, event) => panel.notifySender(event.sender, 'request'))
 
   win.once('closed', () => {
+    live.close()
     for (const channel of handlers) ipcMain.removeHandler(channel)
     for (const [channel, listener] of listeners) ipcMain.off(channel, listener)
   })

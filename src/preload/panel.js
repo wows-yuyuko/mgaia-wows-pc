@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron')
 
 contextBridge.exposeInMainWorld('wowsDesktop', {
+  liveState: () => ipcRenderer.invoke('live:get'),
+  liveSettings: input => ipcRenderer.invoke('live:set', input),
+  liveFolder: () => ipcRenderer.invoke('live:folder'),
+  liveClean: () => ipcRenderer.invoke('live:clean'),
+  onLive: fn => ipcRenderer.on('live:state', (_, value) => fn(value)),
   pickReplay: mode => ipcRenderer.invoke('replay:pick', mode),
   dropped: files => ipcRenderer.invoke('replay:drop', files.map(file => webUtils.getPathForFile(file))),
   snapshot: () => ipcRenderer.invoke('replay:snapshot'),

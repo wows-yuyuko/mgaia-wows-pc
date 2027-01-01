@@ -13,3 +13,5 @@ html.wd-local-on .sidebar-item--active:not(.wd-local-item):hover {
 html.wd-local-on .sidebar-item--active:not(.wd-local-item) .sidebar-icon {
   color: var(--nav-icon);
 }
+
+.wd-battle [data-kind="live"] .sidebar-label::after {content:" · 对局中";color:#18b4aa;font-size:11px}

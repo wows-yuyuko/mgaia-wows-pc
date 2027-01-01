@@ -193,6 +193,9 @@
     setInterval(watch, 2000)
   }
 
+  window.wowsDesktop?.onLiveHint?.(active => {
+    document.documentElement.classList.toggle('wd-battle', active)
+  })
   if (window.wowsDesktop && window.wowsDesktop.onLocalState) {
     window.wowsDesktop.onLocalState((state) => setActive(state && state.visible ? state.kind : ''))
   }

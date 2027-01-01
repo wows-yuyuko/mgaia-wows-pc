@@ -220,6 +220,7 @@ function createPanel(mainWindow) {
     openLocal, closeLocal, updateRect, updateTheme, notifyPanel, notifySender, sendState,
     state: () => ({ kind: panelKind, visible: panelVisible }),
     contents: () => panel.webContents,
+    ownsLive: sender => views.live?.webContents === sender,
     owns: (sender) => Object.values(views).some(view => view && sender === view.webContents)
   }
 }

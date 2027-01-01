@@ -1,19 +1,26 @@
-﻿<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <title>实时战绩</title>
-  <style>
-    body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; background: #edf4fb; color: #1f2a37; }
-    main { padding: 32px; }
-    h1 { margin: 0 0 8px; font-size: 22px; }
-    p { color: #5b6b7c; }
-  </style>
-</head>
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实时战绩</title><link rel="stylesheet" href="live.css"></head>
 <body>
-  <main>
-    <h1>实时战绩</h1>
-    <p>这个本地功能还没有接入。</p>
-  </main>
-</body>
-</html>
+<header><div><h1>实时战绩</h1><span id="status" role="status"></span></div>
+<div class="actions"><span id="network"></span>
+<select id="region" aria-label="区服"><option value="" disabled>请选择区服</option><option value="cn">国服</option><option value="asia">亚服</option><option value="eu">欧服</option><option value="na">美服</option><option value="ru">俄服</option></select>
+<button id="settings">显示与设置</button></div></header>
+<section id="options" hidden>
+<label><input id="enabled" type="checkbox">自动读取当前对局并查询真人战绩</label>
+<p>本机优先使用 SQLite。查询缺失或过期数据时，向共享服务发送区服、账号 ID、所选数据类型和匿名安装标识。</p>
+<div class="actions"><button id="folder">选择游戏目录</button><span id="directory"></span></div>
+<h2>显示指标</h2><div id="columns"></div>
+<button id="clean">清理一个月前的战绩缓存</button> <span id="notice" role="status"></span>
+</section>
+<main id="match" hidden>
+<div id="meta"></div>
+<div class="teams"><section><h2>我方 <small id="ours"></small></h2><div id="allies"></div></section>
+<section><h2>敌方 <small id="theirs"></small></h2><div id="enemies"></div></section></div>
+<footer id="foot"></footer>
+</main>
+<section id="empty"><h2>等待进入战斗</h2><p id="hint"></p><button id="choose">选择游戏目录</button></section>
+<dialog id="detail"><button id="close">关闭</button><h2 id="title"></h2><p id="rankTime"></p><div id="ranks"></div></dialog>
+<script src="live.js"></script></body></html>

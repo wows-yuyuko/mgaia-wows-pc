@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <title>回放分析</title>
+  <link rel="stylesheet" href="./replay.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>回放分析</h1>
+      <p id="status" role="status">正在解析示例回放…</p>
+    </div>
+    <div class="actions">
+      <details id="file-menu"><summary>本地工具</summary>
+        <div>
+          <button type="button" id="batch">批量解析</button>
+          <button type="button" id="share-result">复制战报摘要</button>
+          <button type="button" id="snapshot">保存页面截图</button>
+          <button type="button" id="copy-file" title="合并时另存第一个视角">另存原始回放</button>
+        </div>
+      </details>
+      <select id="recent" aria-label="本地回放历史"><option value="">最近回放</option></select>
+      <button id="merge" title="选择同一场战斗的不同视角，在本地合并" type="button">合并视角</button>
+      <button id="sample" type="button">示例回放</button>
+      <button id="pick" type="button">选择回放文件</button>
+    </div>
+  </header>
+  <section id="summary" class="summary" hidden></section>
+  <section id="parse-state" hidden>
+    <h2>回放解析失败</h2>
+    <p id="parse-message" role="alert"></p>
+    <button type="button" id="retry-pick">重新选择回放</button>
+  </section>
+  <main>
+    <section class="report card">
+      <h2>团队战报 <small title="未出现的战舰暂按满血计算，失去视野后沿用最后已知血量，沉船归零">团队血量（估算）</small></h2>
+      <div class="health-bars">
+        <div class="team-hp">我方<span><i></i></span><b>—</b></div>
+        <div class="team-hp">敌方<span><i></i></span><b>—</b></div>
+      </div>
+      <div class="report-tools">
+        <select id="team-sort" aria-label="战报排序"><option value="damage">整局伤害 ↓</option><option value="efficiency">效率分 ↓</option><option value="power">战力 ↓</option><option value="exp">经验 ↓</option><option value="kills">击杀 ↓</option><option value="spotting">侦察伤害 ↓</option><option value="potential">潜在伤害 ↓</option></select>
+        <label><input type="checkbox" id="anonymous"> 隐藏昵称</label>
+        <button id="battle-stats" type="button">战斗统计</button>
+      </div>
+      <div id="teams"></div>
+      <div id="detail" class="detail"></div>
+    </section>
+    <section class="map-pane card">
+      <div class="map-tools">
+          <details id="layer-menu"><summary>地图图层</summary><div id="layers"></div></details>
+          <b id="battle-score" title="我方积分 · 倒计时 · 敌方积分"></b>
+          <button type="button" id="expand" title="按 Esc 退出放大">放大地图</button>
+        </div>
+        <div class="map-stage">
+        <canvas id="map" width="720" height="720"></canvas>
+        <div class="controls">
+          <button id="play" type="button">播放</button>
+          <select id="playback-rate" aria-label="播放速率">
+            <option value="8">8 倍</option>
+            <option value="16" selected>16 倍</option>
+          </select>
+          <input aria-label="回放进度" id="timeline" type="range" min="0" max="0" value="0" />
+          <span id="clock">0:00</span><span id="duration"></span>
+        </div>
+      </div>
+    </section>
+    <section class="chat card">
+      <div class="event-tools">
+        <h2>战斗记录</h2>
+        <select id="event-filter" aria-label="事件类型">
+          <option value="">聊天与事件</option><option value="all">全部记录</option><option value="chat">聊天</option>
+          <option value="kill">击沉</option><option value="consumable">消耗品</option>
+          <option value="voice">战术指令</option><option value="hit">炮弹命中</option>
+        </select>
+        <select id="event-side" aria-label="阵营"><option value="">双方</option><option value="self">本人</option><option value="ally">我方</option><option value="enemy">敌方</option></select>
+        <input id="event-search" type="search" placeholder="搜索记录" aria-label="搜索战斗记录">
+      </div>
+      <div id="chat"></div>
+    </section>
+  </main>
+  <dialog id="stats-dialog">
+    <form method="dialog"><button>关闭</button><h2>战斗统计</h2></form>
+    <section class="gap-chart">
+      <h3>战局走势 <small>我方减敌方 · 点击曲线跳转回放</small></h3>
+      <div><span class="hp-key">血量占比差（估算）</span><span class="score-key">积分差</span></div>
+      <canvas id="gap-chart" width="1280" height="210"></canvas>
+      <output id="gap-readout"></output>
+    </section>
+    <div id="stats-content"></div>
+    <section id="income"></section>
+  </dialog>
+  <script src="./desktop.js"></script>
+  <script src="./tools.js"></script>
+  <script src="./replay.js"></script>
+  <script src="./layers.js"></script>
+  <script src="./events.js"></script>
+  <script src="./statistics.js"></script>
+  <script src="./files.js"></script>
+</body>
+</html>

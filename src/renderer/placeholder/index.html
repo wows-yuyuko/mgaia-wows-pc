@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>站点暂时无法打开</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #edf4fb;
+      color: #1f2a37;
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0f1722; color: #e5eef8; }
+    }
+    main { max-width: 520px; padding: 32px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    p { line-height: 1.6; margin: 8px 0; }
+    code { word-break: break-all; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>站点暂时无法打开</h1>
+    <p>桌面壳没能加载下面的网址。请检查网络后重新启动。</p>
+    <button id="replay">打开本地回放分析</button>
+    <p>网址：<code id="url"></code></p>
+    <p>原因：<code id="reason"></code></p>
+  </main>
+  <script>
+    document.getElementById('replay').addEventListener('click', () => window.wowsDesktop.openLocal('replay'))
+    const params = new URLSearchParams(location.search)
+    document.getElementById('url').textContent = params.get('url') || ''
+    document.getElementById('reason').textContent = params.get('reason') || '未知错误'
+  </script>
+</body>
+</html>

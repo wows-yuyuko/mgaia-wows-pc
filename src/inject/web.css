@@ -1,0 +1,15 @@
+#wd-local .sidebar-icon svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+  margin: auto;
+}
+html.wd-local-on .sidebar-item--active:not(.wd-local-item),
+html.wd-local-on .sidebar-item--active:not(.wd-local-item):hover {
+  background: transparent;
+  color: var(--text-1);
+  font-weight: inherit;
+}
+html.wd-local-on .sidebar-item--active:not(.wd-local-item) .sidebar-icon {
+  color: var(--nav-icon);
+}

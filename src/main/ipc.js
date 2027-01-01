@@ -1,0 +1,133 @@
+const { app, dialog, ipcMain } = require('electron')
+const fs = require('node:fs')
+const path = require('node:path')
+const { analyzeReplay, SAMPLE } = require('../replay/replay-analyze')
+
+const { prune } = require('../replay/cache')
+
+async function analyze(file, cache) {
+  try {
+    return await analyzeReplay(file, cache)
+  } catch (err) {
+    return { ok: false, message: err && err.message ? err.message : String(err) }
+  }
+}
+
+function registerIpc(win, panel) {
+  const cacheDir = path.join(app.getPath('userData'), 'local-replay-cache')
+  const historyFile = path.join(app.getPath('userData'), 'replay-history.json')
+  let recent = []
+  try {
+    const entries = JSON.parse(fs.readFileSync(historyFile, 'utf8'))
+    if (Array.isArray(entries)) recent = entries.filter(file => typeof file === 'string' && /\.wowsreplay$/i.test(file)).slice(0, 15)
+  } catch (err) {
+    if (err.code !== 'ENOENT') console.warn('读取本地回放历史失败', err.message)
+  }
+  function saveRecent(files) {
+    recent = files
+    try {
+      fs.writeFileSync(historyFile, JSON.stringify(recent))
+    } catch (err) {
+      console.warn('保存本地回放历史失败', err.message)
+    }
+  }
+  const handlers = new Set()
+  const listeners = new Map()
+
+  function fromSite(event) {
+    return event.sender === win.webContents && event.senderFrame === event.sender.mainFrame
+  }
+
+  function fromPanel(event) {
+    return panel.owns(event.sender) && event.senderFrame === event.sender.mainFrame &&
+      event.sender.getURL().startsWith('file:')
+  }
+
+  function handle(channel, allowed, action) {
+    ipcMain.handle(channel, (event, ...args) => {
+      if (!allowed(event)) throw new Error('此页面无权调用 ' + channel)
+      return action(...args)
+    })
+    handlers.add(channel)
+  }
+
+  function listen(channel, allowed, action) {
+    const listener = (event, value) => {
+      if (allowed(event)) action(value, event)
+    }
+    ipcMain.on(channel, listener)
+    listeners.set(channel, listener)
+  }
+
+  function remember(files) {
+    const valid = [...new Set(files)].filter(f =>
+      typeof f === 'string' && /\.wowsreplay$/i.test(f) && fs.statSync(f, { throwIfNoEntry: false })?.isFile())
+    if (!valid.length || valid.length > 15) throw new Error('请选择 1 至 15 个有效的本地回放文件')
+    saveRecent([...new Set([...valid, ...recent])].slice(0, 15))
+    return valid
+  }
+  handle('replay:drop', fromPanel, files => remember(files))
+  handle('replay:snapshot', fromPanel, async () => {
+    const contents = panel.contents()
+    const image = await contents.capturePage()
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath: '战斗回放.png', filters: [{ name: 'PNG 图片', extensions: ['png'] }]
+    })
+    if (result.canceled || !result.filePath) return false
+    await fs.promises.writeFile(result.filePath, image.toPNG())
+    return true
+  })
+  handle('replay:copy', fromPanel, async file => {
+    if (file !== SAMPLE && !recent.includes(file)) throw new Error('请重新选择回放文件')
+    const result = await dialog.showSaveDialog(win, {
+      defaultPath: path.basename(file), filters: [{ name: '战舰世界回放', extensions: ['wowsreplay'] }]
+    })
+    if (result.canceled || !result.filePath || result.filePath === file) return false
+    await fs.promises.copyFile(file, result.filePath)
+    return true
+  })
+  handle('replay:pick', fromPanel, async (mode = 'single') => {
+    const merge = mode === 'merge'
+    const result = await dialog.showOpenDialog(win, {
+      title: merge ? '选择同一场战斗的多个视角' : '选择回放文件',
+      properties: mode === 'single' ? ['openFile'] : ['openFile', 'multiSelections'],
+      filters: [{ name: '战舰世界回放', extensions: ['wowsreplay'] }]
+    })
+    if (result.canceled || !result.filePaths.length) return ''
+    if (merge && result.filePaths.length < 2) throw new Error('合并至少需要两个不同视角的回放')
+    const files = remember(result.filePaths)
+    return mode === 'single' ? files[0] : files
+  })
+  handle('replay:recent', fromPanel, () => recent)
+  handle('replay:clear-recent', fromPanel, async () => {
+    saveRecent([])
+    await prune(cacheDir, true).catch(err => {
+      if (err.code !== 'ENOENT') throw err
+    })
+  })
+  handle('replay:analyze', fromPanel, file => {
+    const paths = Array.isArray(file) ? file : [file]
+    if (!paths.length || paths.length > 15 || paths.some(p => !recent.includes(p))) return { ok: false, message: '请重新选择本地回放文件' }
+    return analyze(file, cacheDir)
+  })
+  handle('replay:sample', fromPanel, () => analyze(SAMPLE))
+
+  handle('local:open', fromSite, async (kind) => {
+    await panel.openLocal(kind)
+    return panel.state()
+  })
+  handle('local:close', fromSite, () => {
+    panel.closeLocal()
+    return panel.state()
+  })
+  listen('local:rect', fromSite, panel.updateRect)
+  listen('local:theme', fromSite, panel.updateTheme)
+  listen('local:host-request', fromPanel, (_value, event) => panel.notifySender(event.sender, 'request'))
+
+  win.once('closed', () => {
+    for (const channel of handlers) ipcMain.removeHandler(channel)
+    for (const [channel, listener] of listeners) ipcMain.off(channel, listener)
+  })
+}
+
+module.exports = { registerIpc }

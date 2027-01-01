@@ -1,62 +1,14 @@
 {
   "name": "mgaia-wows-pc",
-  "version": "0.2.2",
-  "main": "out/electron-app.js",
-  "repository": "https://gitee.com/missile_xuan/mgaia-wows-pc",
-  "author": "missile_gaia",
-  "license": "MIT",
+  "version": "0.0.1",
+  "description": "战舰世界回放站点的 Electron 桌面壳",
+  "main": "src/main/main.js",
   "private": true,
   "scripts": {
-    "start": "tsc && chcp 65001 && electron ./out/electron-app.js",
-    "build": "electron-builder --win --x64"
+    "start": "electron .",
+    "package:win": "node scripts/package-win.js"
   },
   "devDependencies": {
-    "@types/electron": "^1.6.10",
-    "@types/node": "^18.0.1",
-    "electron": "^19.0.7",
-    "electron-builder": "^23.1.0",
-    "ts-standard": "^11.0.0",
-    "typescript": "^4.7.4"
-  },
-  "ts-standard": {
-    "ignore": [
-      "/out/"
-    ]
-  },
-  "build": {
-    "productName": "mgaia-wows-pc-app",
-    "appId": "com.electron.mgaia-wows-pc-app",
-    "directories": {
-      "output": "build"
-    },
-    "publish": {
-      "provider": "generic",
-      "url": ""
-    },
-    "nsis": {
-      "perMachine":true,
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "allowElevation": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "wows憨批伴侣",
-      "installerIcon": "./assets/app.ico",
-      "installerHeaderIcon": "./assets/app.ico"
-    },
-    "win": {
-      "icon": "./assets/app.png",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "ia32"
-          ]
-        }
-      ]
-    }
-  },
-  "dependencies": {
-    "electron-updater": "^5.0.5"
+    "electron": "^33.2.1"
   }
 }

@@ -1,0 +1,17 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron')
+
+contextBridge.exposeInMainWorld('wowsDesktop', {
+  pickReplay: mode => ipcRenderer.invoke('replay:pick', mode),
+  dropped: files => ipcRenderer.invoke('replay:drop', files.map(file => webUtils.getPathForFile(file))),
+  snapshot: () => ipcRenderer.invoke('replay:snapshot'),
+  copyReplay: file => ipcRenderer.invoke('replay:copy', file),
+  recentReplays: () => ipcRenderer.invoke('replay:recent'),
+  clearRecent: () => ipcRenderer.invoke('replay:clear-recent'),
+  analyzeReplay: (file) => ipcRenderer.invoke('replay:analyze', file),
+  analyzeSample: () => ipcRenderer.invoke('replay:sample'),
+  // 本地回放页：接收外层的可用内容区尺寸和主题
+  onHostLayout: (cb) => {
+    ipcRenderer.on('local:host-layout', (_event, payload) => cb(payload))
+  },
+  requestHostLayout: () => ipcRenderer.send('local:host-request')
+})

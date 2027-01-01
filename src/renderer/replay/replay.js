@@ -206,11 +206,54 @@ function renderTeams() {
 function renderDetail() {
   const p = playerByMeta(selectedMeta) || report.players.find((x) => x.relation === 0)
   if (!p) { detailEl.textContent = ''; return }
-  detailEl.innerHTML = `<b>${!anonymous.checked && p.clan ? '[' + escapeHtml(p.clan) + '] ' : ''}${escapeHtml(playerLabel(p))}</b> · ${escapeHtml(p.ship)}<br>
+  detailEl.innerHTML = `<b>${!anonymous.checked && p.clan ? '[' + escapeHtml(p.clan) + '] ' : ''}${escapeHtml(playerLabel(p))}</b> · ${escapeHtml(p.ship)}
+    <button type="button" class="query-record">查询战绩</button><br>
     升级件：${escapeHtml(p.mods.join('、')) || '无'}<br>
     消耗品：${escapeHtml(p.cons.join('、')) || '无'}<br>
     舰长技能：${escapeHtml(p.skills.join('、') || '无')}<br>${renderStats(p)}${targetDetails(p)}`
 }
+
+const RECORD_SERVERS = ['cn', 'asia', 'eu', 'na', 'ru']
+function realmToServer(realm) {
+  const code = String(realm || '').trim().toLowerCase()
+  return RECORD_SERVERS.includes(code) ? code : ''
+}
+function replayServer() {
+  const self = report && report.players.find(p => p.relation === 0)
+  const fromSelf = realmToServer(self && self.realm)
+  if (fromSelf) return fromSelf
+  for (const p of (report && report.players) || []) {
+    const server = realmToServer(p.realm)
+    if (server) return server
+  }
+  return ''
+}
+async function querySelectedRecord() {
+  const p = playerByMeta(selectedMeta) || (report && report.players.find(x => x.relation === 0))
+  if (!p) return
+  if (p.is_bot) {
+    statusEl.textContent = '机器人没有战绩，无法查询'
+    return
+  }
+  const accountId = Number(p.account_id)
+  if (!Number.isInteger(accountId) || accountId <= 0) {
+    statusEl.textContent = '该玩家没有可查询的账号 ID'
+    return
+  }
+  const server = replayServer()
+  if (!server) {
+    statusEl.textContent = '无法确定该回放的服务器，暂时无法跳转战绩查询'
+    return
+  }
+  try {
+    await replayDesktop.openRecord({ accountId, server })
+  } catch (err) {
+    statusEl.textContent = err.message || '无法打开战绩查询'
+  }
+}
+detailEl.addEventListener('click', event => {
+  if (event.target.closest('.query-record')) querySelectedRecord()
+})
 
 const SHIP_ICON_FILES = {
   AirCarrier: './ship-type/AirCarrier-ShipType-image.png',

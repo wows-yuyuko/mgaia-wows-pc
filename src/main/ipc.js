@@ -111,6 +111,19 @@ function registerIpc(win, panel) {
     return analyze(file, cacheDir)
   })
   handle('replay:sample', fromPanel, () => analyze(SAMPLE))
+  handle('record:open', fromPanel, async (payload) => {
+    const accountId = Number(payload && payload.accountId)
+    const server = String(payload && payload.server || '').trim().toLowerCase()
+    if (!['cn', 'asia', 'eu', 'na', 'ru'].includes(server) || !Number.isInteger(accountId) || accountId <= 0) {
+      throw new Error('无法打开战绩查询')
+    }
+    const current = win.webContents.getURL()
+    if (!current.startsWith('http')) throw new Error('站点未打开，无法跳转战绩查询')
+    panel.closeLocal()
+    const hash = '#record?' + new URLSearchParams({ tab: 'info', server, accountId: String(accountId) }).toString()
+    await win.webContents.executeJavaScript('location.hash = ' + JSON.stringify(hash))
+    return true
+  })
 
   handle('local:open', fromSite, async (kind) => {
     await panel.openLocal(kind)

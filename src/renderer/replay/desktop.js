@@ -30,6 +30,7 @@ const replayDesktop = (() => {
     recent: () => desktop.recentReplays(),
     clearRecent: () => desktop.clearRecent(),
     open: file => desktop.analyzeReplay(file),
-    sample: () => desktop.analyzeSample()
+    sample: () => desktop.analyzeSample(),
+    openRecord: payload => desktop.openRecord(payload)
   }
 })()

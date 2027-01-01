@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('wowsDesktop', {
   clearRecent: () => ipcRenderer.invoke('replay:clear-recent'),
   analyzeReplay: (file) => ipcRenderer.invoke('replay:analyze', file),
   analyzeSample: () => ipcRenderer.invoke('replay:sample'),
+  openRecord: payload => ipcRenderer.invoke('record:open', payload),
   // 本地回放页：接收外层的可用内容区尺寸和主题
   onHostLayout: (cb) => {
     ipcRenderer.on('local:host-layout', (_event, payload) => cb(payload))

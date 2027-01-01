@@ -93,7 +93,12 @@
     let group = document.getElementById('wd-local')
     if (!group) group = build()
     syncGroupStyle(target, group)
-    if (group.parentElement !== target) target.appendChild(group)
+    const home = target.querySelector(':scope > .nav-group--home')
+    if (home) {
+      if (home.nextElementSibling !== group) home.after(group)
+    } else if (target.firstElementChild !== group) {
+      target.insertBefore(group, target.firstElementChild)
+    }
     const text = labels()
     const title = group.querySelector('.nav-group-title')
     if (title && title.textContent !== text.group) title.textContent = text.group

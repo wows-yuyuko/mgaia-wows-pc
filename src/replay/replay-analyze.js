@@ -383,6 +383,7 @@ async function analyzeReplay(replayPath, cacheDir) {
         account_id: p.account_id,
         username: (p.initial_state && p.initial_state.username) || p.username || '',
         clan,
+        realm: (p.initial_state && p.initial_state.realm) || '',
         team_id: p.team_id,
         relation: p.relation,
         is_bot: !!p.is_bot,

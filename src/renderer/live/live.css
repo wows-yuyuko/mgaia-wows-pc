@@ -7,7 +7,7 @@ header{margin-bottom:14px}
 h1,h2,p{margin:0}h1{font-size:20px;display:inline;margin-right:12px}h2{font-size:15px;padding:10px 12px}
 button,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:6px 12px;border-radius:6px;cursor:pointer}
 button:hover,select:hover{border-color:var(--accent)}
-#status,.name,#allies .ship{color:var(--accent)}
+#status,.name{color:var(--accent)}
 #network,p,footer,small,#directory,#meta,#notice,.mode{color:var(--muted);font-size:12px;font-weight:400}
 #options,#empty,dialog,.teams section{background:var(--surface);border:1px solid var(--line);border-radius:10px}
 #options{padding:16px;margin-bottom:12px}#options h2{padding:15px 0 8px}
@@ -17,14 +17,47 @@ input{accent-color:var(--accent);vertical-align:middle}#directory{overflow-wrap:
 #empty{text-align:center;margin:10vh auto;padding:38px 14px;max-width:540px}#empty h2{font-size:19px}
 .teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:10px 0}
 .teams section{overflow:auto;align-self:start}section h2 small{margin-left:6px}
-.teams section:first-child h2{color:var(--accent)}.teams section:last-child h2,#enemies .ship{color:var(--enemy)}
+.teams section:first-child{--tint:var(--accent)}.teams section:last-child{--tint:var(--enemy)}
+.teams h2{color:var(--tint)}
 table{width:100%;border-spacing:0;white-space:nowrap;text-align:right;font-size:12px}
-th,td{padding:3px 6px}th{color:var(--muted);font-weight:500;background:var(--bg);padding-block:6px}
-th:first-child,td:first-child{text-align:left;padding-left:10px}
+th,td{padding:3px 6px;text-align:right;font-variant-numeric:tabular-nums}th{color:var(--muted);font-weight:500;background:var(--bg);padding-block:6px}
+th:first-child,tr.first td:first-child,#ranks td:first-child{text-align:left;padding-left:10px}
+td.mode{text-align:left}
+/* Anchor the player name and ship regardless of extra badges below them. */
+.teams tr.first td:first-child{vertical-align:top;line-height:17px}
+.teams .rank{line-height:16px}
+.teams h2{display:flex;align-items:center;white-space:nowrap}
+.teams h2>small{overflow:hidden;text-overflow:ellipsis}
+.averages{margin-left:auto;padding-left:8px;display:flex;gap:14px;font-size:12px;font-weight:400;color:var(--muted)}
+.averages b{color:var(--ink);font-size:15px;font-weight:600}
+.averages .higher{color:#147641}.averages .lower{color:#bd3034}
+.dark .averages .higher{color:#66da97}.dark .averages .lower{color:#ff8989}
+.averages small{margin-left:4px;font-size:11px}
+@media(max-width:1000px){.averages{gap:7px}.averages b{font-size:13px}}
 tr.first td{border-top:1px solid var(--line);padding-top:6px}tr.second td{padding-bottom:6px}
 .self{background:var(--self)}.name,.ship{display:block;max-width:145px;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.ship-line{display:flex;gap:5px;align-items:baseline;max-width:145px}
+.ship{color:var(--muted);font-weight:400;min-width:0}
+.hp-value{margin-left:auto;color:var(--muted);font-size:11px;line-height:15px}
+.pool{display:flex;align-items:center;gap:10px;padding:5px 12px;font-size:12px;font-weight:600;
+  border-block:1px solid var(--line);color:var(--ink);background-color:var(--bg);white-space:nowrap}
+.pool b{font-size:14px;text-align:right}
+.pool small{margin-right:auto;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+.teams [data-hp]{--wash:color-mix(in srgb,var(--tint) 12%,transparent);
+  background-image:linear-gradient(to right,var(--wash) var(--fill),transparent var(--fill))}
+.teams tbody.unseen[data-hp]{background-image:repeating-linear-gradient(120deg,var(--line) 0 1px,transparent 1px 9px)}
+.teams .pool[data-hp]{--wash:color-mix(in srgb,var(--tint) 22%,transparent)}
+.teams tbody.self td:first-child[rowspan]{box-shadow:inset 3px 0 var(--accent)}
+
 .rank{font-size:11px;color:var(--gold);border:0;background:transparent;padding:0;display:block}
-.mode{font-size:11px}.old{color:var(--gold)}dialog{color:var(--ink);width:min(630px,90vw);overflow:auto}
+.mode{font-size:11px}.old{text-decoration:underline dotted var(--gold);text-underline-offset:3px}dialog{color:var(--ink);width:min(630px,90vw);overflow:auto}
 dialog::backdrop{background:#06111d77}#close{float:right}#title{padding-left:0}
 footer{line-height:1.7}#meta{overflow-wrap:anywhere}
-@media(max-width:1000px){body{padding:7px}.teams{gap:6px}td,th{padding-inline:4px}.name,.ship{max-width:103px}}
+@media(max-width:1000px){body{padding:7px}.teams{gap:6px}td,th{padding-inline:4px}.name,.ship-line{max-width:103px}}
+
+.markers{display:flex;gap:3px;margin-top:2px;font-size:11px;line-height:15px;font-weight:600}
+.markers span{border-radius:3px;padding:0 4px;background:color-mix(in srgb,currentColor 12%,transparent)}
+.markers .division{color:var(--accent)}
+#enemies .markers .division{color:var(--enemy)}
+.expert{color:#8031ac}.low{color:#b33428}.specialist{color:#006e4b}
+.dark .expert{color:#dcabff}.dark .low{color:#ff9d8d}.dark .specialist{color:#6adeaf}

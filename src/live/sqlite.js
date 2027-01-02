@@ -7,6 +7,7 @@ const { root } = require('../replay/runtime')
 function openCache(directory) {
   let child
   const pending = []
+  const watchers = new Set()
   function start() {
     const db = spawn(join(root, 'vendor', 'sqlite', 'Cache.exe'), [join(directory, 'live.sqlite')], {
       windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']
@@ -41,7 +42,16 @@ function openCache(directory) {
   }
   return {
     read: keys => query(Object.fromEntries(keys.map(key => [key, null]))),
-    write: rows => query(Object.fromEntries(rows.map(row => [row.key, row.at + ':' + JSON.stringify(row)]))),
+    onRecords(fn,signal) {
+      watchers.add(fn)
+      signal.addEventListener('abort',()=>watchers.delete(fn),{once:true})
+    },
+    async write(rows) {
+      await query(Object.fromEntries(rows.map(row => [row.key, row.at + ':' + JSON.stringify(row)])))
+      // Replay and live queries share this database but have separate in-memory views.
+      const records=rows.filter(row=>row.key.startsWith('stat:'))
+      if (records.length) for (const notify of watchers) notify(records)
+    },
     clean: () => {
       const date = new Date()
       const day = date.getDate()

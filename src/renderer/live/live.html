@@ -17,10 +17,12 @@
 </section>
 <main id="match" hidden>
 <div id="meta"></div>
-<div class="teams"><section><h2>我方 <small id="ours"></small></h2><div id="allies"></div></section>
-<section><h2>敌方 <small id="theirs"></small></h2><div id="enemies"></div></section></div>
+<div class="teams"><section><h2>我方 <small id="ours"></small><span class="averages" id="allies-averages"></span></h2><div class="pool" id="allies-pool"></div><div id="allies"></div></section>
+<section><h2>敌方 <small id="theirs"></small><span class="averages" id="enemies-averages"></span></h2><div class="pool" id="enemies-pool"></div><div id="enemies"></div></section></div>
 <footer id="foot"></footer>
 </main>
 <section id="empty"><h2>等待进入战斗</h2><p id="hint"></p><button id="choose">选择游戏目录</button></section>
 <dialog id="detail"><button id="close">关闭</button><h2 id="title"></h2><p id="rankTime"></p><div id="ranks"></div></dialog>
+<script src="badges.js"></script>
+<script src="health.js"></script>
 <script src="live.js"></script></body></html>

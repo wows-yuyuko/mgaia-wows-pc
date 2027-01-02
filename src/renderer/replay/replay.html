@@ -57,12 +57,16 @@
         <canvas id="map" width="720" height="720"></canvas>
         <div class="controls">
           <button id="play" type="button">播放</button>
+          <button id="restart" type="button" title="回到开头重新播放">重新开始</button>
           <select id="playback-rate" aria-label="播放速率">
-            <option value="8">8 倍</option>
-            <option value="16" selected>16 倍</option>
+            <option value="1">1 倍</option>
+            <option value="4" selected>4 倍</option>
+            <option value="7">7 倍</option>
+            <option value="16">16 倍</option>
           </select>
           <input aria-label="回放进度" id="timeline" type="range" min="0" max="0" value="0" />
           <span id="clock">0:00</span><span id="duration"></span>
+          <button id="map-fullscreen" type="button" title="全屏显示小地图，按 Esc 退出">全屏</button>
         </div>
       </div>
     </section>
@@ -93,6 +97,7 @@
   </dialog>
   <script src="./desktop.js"></script>
   <script src="./tools.js"></script>
+  <script src="./records.js"></script>
   <script src="./replay.js"></script>
   <script src="./layers.js"></script>
   <script src="./events.js"></script>

@@ -204,20 +204,31 @@ function playerStats(info) {
   const breakdown = prefix => Object.entries(types)
     .map(([key, name]) => ({ name, value: Number(info[prefix + key]) || 0 }))
     .filter(item => item.value > 0).sort((a, b) => b.value - a.value)
+  // 勋带和飞机统计可能平铺在 info，也可能在 info.ribbons / info.planesStats（Web 读后者）
+  const rb = (...keys) => keys.reduce((n, k) => n || Number(info[k] ?? info.ribbons?.[k]) || 0, 0)
+  const pl = key => Number(info[key] ?? info.planesStats?.[key]) || 0
   return {
     ribbons: {
-      主炮命中: info.RIBBON_MAIN_CALIBER, 击中核心: info.RIBBON_CITADEL,
-      鱼雷命中: info.RIBBON_TORPEDO, 击沉: info.RIBBON_FRAG,
-      击落飞机: info.RIBBON_PLANE, 发现敌舰: info.RIBBON_DETECTED,
-      协助: info.RIBBON_ASSIST, 起火: info.RIBBON_FIRE, 进水: info.RIBBON_FLOOD,
-      占领: info.RIBBON_CAPTURE, 防守: info.RIBBON_DEFENDED
+      主炮命中: rb('RIBBON_MAIN_CALIBER'), 副炮命中: rb('RIBBON_SECONDARY_CALIBER'), 击中核心: rb('RIBBON_CITADEL'),
+      鱼雷命中: rb('RIBBON_TORPEDO'), 火箭弹命中: rb('RIBBON_ROCKET'), 炸弹命中: rb('RIBBON_BOMB'),
+      深弹命中: rb('RIBBON_DBOMB'), 声呐命中: rb('RIBBON_ACOUSTIC_HIT'),
+      击沉: rb('RIBBON_FRAG'), 协助击沉: rb('RIBBON_ASSIST'),
+      击落飞机: rb('RIBBON_PLANE'), 发现敌舰: rb('RIBBON_DETECTED'),
+      起火: rb('RIBBON_BURN', 'RIBBON_FIRE'), 进水: rb('RIBBON_FLOOD'),
+      占领: rb('RIBBON_BASE_CAPTURE', 'RIBBON_CAPTURE'), 协助占领: rb('RIBBON_BASE_CAPTURE_ASSIST'),
+      防守: rb('RIBBON_BASE_DEFENSE', 'RIBBON_DEFENDED')
     },
+    planesLostByType: {
+      战斗机: pl('planes_lost_sfighters'), 攻击机: pl('planes_lost_fighters'), 轰炸机: pl('planes_lost_bombers'),
+      鱼雷机: pl('planes_lost_tbombers'), 跳弹轰炸机: pl('planes_lost_skipbombers')
+    },
+    planesKilledByFighter: pl('planes_killed_by_sfighters'),
     salvos: ['main_ap', 'main_he', 'main_cs', 'tpd'].map(type => ({
       name: types[type] || '鱼雷', hits: info['hits_' + type] || 0, fired: info['shots_' + type] || 0
     })).filter(item => item.fired > 0),
-    planesKilled: info.planes_killed_by_ship || 0,
+    planesKilled: pl('planes_killed_by_ship'),
     planesLost: ['fighters', 'bombers', 'tbombers', 'skipbombers']
-      .reduce((sum, kind) => sum + (info['planes_lost_' + kind] || 0), 0),
+      .reduce((sum, kind) => sum + pl('planes_lost_' + kind), 0),
     spotting: info.scouting_damage,
     potential: ['agro_air', 'agro_art', 'agro_dbomb', 'agro_tpd'].reduce((n, key) => n + (info[key] || 0), 0),
     capture: info.capture_points,
@@ -226,8 +237,16 @@ function playerStats(info) {
     received: breakdown('received_damage_'),
     targets: Object.entries(info.interactions || {}).map(([id, detail]) => {
       const damage = Object.keys(types).reduce((sum, key) => sum + (Number(detail['damage_' + key]) || 0), 0)
-      return { id, damage, planes: detail.planes_killed || 0, sunk: (detail.is_killed ?? detail.ship_killed) === 1 }
-    }).filter(t => t.damage || t.planes || t.sunk).sort((a, b) => b.damage - a.damage)
+      const byType = Object.entries(types)
+        .map(([key, name]) => ({ key, name, value: Number(detail['damage_' + key]) || 0 }))
+        .filter(item => item.value > 0).sort((a, b) => b.value - a.value)
+      return {
+        id, damage, byType,
+        planes: detail.planes_killed || 0,
+        planesByShip: Number(detail.planes_killed_by_ship) || 0,
+        sunk: (detail.is_killed ?? detail.ship_killed) === 1
+      }
+    }).filter(t => t.damage > 0 || t.planes > 0).sort((a, b) => b.damage - a.damage)
   }
 }
 
@@ -385,6 +404,7 @@ async function analyzeReplay(replayPath, cacheDir, archive) {
       const mods = ((p.vehicle && p.vehicle.modernizations) || []).map((m) => translateIds(table, m && m.name)).filter(Boolean)
       const cons = ((p.vehicle && p.vehicle.consumables) || []).map((m) => translateIds(table, m && m.name)).filter(Boolean)
       const skills = ((p.vehicle && p.vehicle.commander_skills) || []).map((m) => translateIds(table, m && m.name)).filter(Boolean)
+      const flags = ((p.vehicle && p.vehicle.exteriors) || []).filter((m) => m && m.type === 'Flags').map((m) => translateIds(table, m.name)).filter(Boolean)
       const clan = (p.initial_state && p.initial_state.clan) || info.clan_tag || ''
       return {
         meta_id: p.meta_id,
@@ -395,6 +415,7 @@ async function analyzeReplay(replayPath, cacheDir, archive) {
         team_id: p.team_id,
         relation: p.relation,
         is_bot: !!p.is_bot,
+        shipId: Number(shipId),
         ship: ship.label,
         tier: ship.tier,
         shipType: ship.type,
@@ -406,7 +427,8 @@ async function analyzeReplay(replayPath, cacheDir, archive) {
         alive: info.is_alive !== false,
         mods,
         cons,
-        skills
+        skills,
+        flags
       }
     })
 
@@ -436,6 +458,11 @@ async function analyzeReplay(replayPath, cacheDir, archive) {
       mapImage,
       spaceSize: data.space_size || 1600,
       dateTime: data.date_time,
+      gameType: data.game_type,
+      matchGroup: data.match_group,
+      gameMode: data.game_mode,
+      finishType: data.finish_type,
+      teamScores: data.team_scores || [],
       matchResult: data.match_result,
       duration: data.played_duration,
       selfTeam,

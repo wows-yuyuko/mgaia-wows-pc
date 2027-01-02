@@ -98,6 +98,23 @@ function playerByMeta(id) {
   return report && report.players.find((p) => p.meta_id === id)
 }
 
+// 对局信息条（对齐 Web BattleInfoBar）：最终比分取最后一帧的 team_scores，我方在前。
+function teamScoreOf(scores, teamId) {
+  if (!Array.isArray(scores)) return null
+  const hit = scores.find(s => s && typeof s === 'object' && (s.team_index ?? s.team_id ?? s.teamId ?? s.id) === teamId)
+  if (hit) return Number.isFinite(hit.score) ? hit.score : null
+  return Number.isFinite(scores[teamId]) ? scores[teamId] : null
+}
+function finalTeamScores() {
+  const scores = report.teamScores?.length ? report.teamScores : report.scenes?.findLast(frame => frame.scores?.length)?.scores
+  const ally = teamScoreOf(scores, report.selfTeam), enemy = teamScoreOf(scores, report.selfTeam === 0 ? 1 : 0)
+  return ally == null || enemy == null ? null : fmtNum(ally) + ' : ' + fmtNum(enemy)
+}
+// "05.06.2026 23:29:08" -> "2026-06-05 23:29:08"
+function fmtDateTime(raw) {
+  const m = String(raw).match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(.+)$/)
+  return m ? m[3] + '-' + m[2] + '-' + m[1] + ' ' + m[4] : String(raw)
+}
 function renderSummary() {
   const self = report.players.find((p) => p.relation === 0)
   summaryEl.hidden = false
@@ -109,7 +126,9 @@ function renderSummary() {
     ['本人', self ? playerLabel(self) : '—'],
     ['战舰', self ? self.ship : '—'],
     ['伤害', self ? fmtNum(self.damage) : '—'],
+    ...(finalTeamScores() ? [['比分', finalTeamScores()]] : []),
     ['战斗时长', fmtTime(report.duration)],
+    ...(report.dateTime ? [['时间', fmtDateTime(report.dateTime)]] : []),
     ['版本', report.version],
     ...(report.perspectives > 1 ? [['合并视角', report.perspectives]] : [])
   ]
@@ -183,7 +202,7 @@ function renderTeams() {
     const rows = report.players.filter((p) => p.team_id === g.id).sort((a, b) => sortValue(b) - sortValue(a))
     const body = rows.map((p) => `
       <tr data-meta="${p.meta_id}" class="${p.relation === 0 ? 'self' : ''} ${p.alive ? '' : 'dead'} ${selectedMeta === p.meta_id ? 'active' : ''}">
-        <td>${!anonymous.checked && p.clan ? '[' + escapeHtml(p.clan) + '] ' : ''}${escapeHtml(playerLabel(p))}${p.is_bot ? '（电脑）' : ''}</td>
+        <td><span class="record-name">${!anonymous.checked && p.clan ? '[' + escapeHtml(p.clan) + '] ' : ''}${escapeHtml(playerLabel(p))}${p.is_bot ? '（电脑）' : ''}</span><span class="record-pr"></span></td>
         <td>${escapeHtml(p.ship)}</td>
         <td>${fmtNum(sortValue(p))}</td>
         <td>${p.kills}</td>
@@ -193,6 +212,7 @@ function renderTeams() {
     return `<div class="team"><h3>${g.name}<small>${rows.length} 艘</small></h3><table><thead><tr><th>玩家</th><th>战舰</th><th title="战斗结束后的结算数据">${sortSelect.selectedOptions[0].textContent.replace(" ↓", "")}</th><th>击杀</th><th>经验</th><th>状态</th></tr></thead><tbody>${body}</tbody></table></div>`
   }).join('')
   teamsEl.querySelectorAll('tr[data-meta]').forEach((row) => {
+    paintRecord(row, playerByMeta(Number(row.dataset.meta)))
 
     row.addEventListener('click', () => {
       selectedMeta = Number(row.dataset.meta)
@@ -207,10 +227,13 @@ function renderDetail() {
   const p = playerByMeta(selectedMeta) || report.players.find((x) => x.relation === 0)
   if (!p) { detailEl.textContent = ''; return }
   detailEl.innerHTML = `<b>${!anonymous.checked && p.clan ? '[' + escapeHtml(p.clan) + '] ' : ''}${escapeHtml(playerLabel(p))}</b> · ${escapeHtml(p.ship)}
-    <button type="button" class="query-record">查询战绩</button><br>
+    <button type="button" class="query-record">打开网页战绩</button><br>
+    <div class="record-detail"></div>
     升级件：${escapeHtml(p.mods.join('、')) || '无'}<br>
     消耗品：${escapeHtml(p.cons.join('、')) || '无'}<br>
+    信号旗：${escapeHtml((p.flags || []).join('、')) || '无'}<br>
     舰长技能：${escapeHtml(p.skills.join('、') || '无')}<br>${renderStats(p)}${targetDetails(p)}`
+  paintRecordDetail(p)
 }
 
 const RECORD_SERVERS = ['cn', 'asia', 'eu', 'na', 'ru']
@@ -494,7 +517,10 @@ function stop() {
 }
 
 const rateSelect = document.getElementById('playback-rate')
-let playbackRate = 16
+// 倍速档位：1 / 4 / 7 对齐 Web PlaybackControls.vue（默认 4），16 倍保留给看整局。单位都是游戏秒 / 真实秒。
+const PLAYBACK_RATES = [1, 4, 7, 16]
+const DEFAULT_PLAYBACK_RATE = 4
+let playbackRate = DEFAULT_PLAYBACK_RATE
 let anchorTime = 0
 let anchorClock = 0
 
@@ -503,7 +529,8 @@ function playbackClock(now) {
 }
 
 function setPlaybackRate(rate) {
-  const next = Number(rate) === 8 ? 8 : 16
+  const value = Number(rate)
+  const next = PLAYBACK_RATES.includes(value) ? value : DEFAULT_PLAYBACK_RATE
   playbackRate = next
   rateSelect.value = String(next)
   if (!playing || !report || !report.minimap.frames.length) return
@@ -567,8 +594,9 @@ function showParseFailure(message) {
 }
 
 let latestRequest = 0
-async function show(resultPromise, file = '') {
+async function show(resultPromise, file = '', queryRecords = true) {
   const requestId = ++latestRequest
+  replayDesktop.replayStats({requestId,players:[]}).catch(()=>{})
   stop()
   parseState.hidden = true
   mainArea.inert = true
@@ -583,6 +611,8 @@ async function show(resultPromise, file = '') {
     stop()
     frameIndex = 0
     report = result
+    if (queryRecords) loadRecords(result,requestId)
+    else recordStatus = ''
     mainArea.hidden = false
     statusEl.dataset.state = 'ready'
     report.shots ??= []
@@ -629,11 +659,25 @@ async function show(resultPromise, file = '') {
 }
 document.getElementById('retry-pick').onclick = () => document.getElementById('pick').click()
 document.getElementById('merge').onclick = () => localAction(() => replayDesktop.pick(show, true))
-document.getElementById('sample').addEventListener('click', () => show(replayDesktop.sample()))
+document.getElementById('sample').addEventListener('click', () => show(replayDesktop.sample(), '', false))
 document.getElementById('pick').addEventListener('click', () => localAction(() => replayDesktop.pick(show)))
 playBtn.addEventListener('click', () => { if (playing) stop(); else play() })
 rateSelect.addEventListener('change', () => setPlaybackRate(rateSelect.value))
 timeline.addEventListener('input', () => { stop(); setFrame(Number(timeline.value)) })
+// 播放控制：重新开始、全屏（对照 Web PlaybackControls.vue）
+const restartBtn = document.getElementById('restart')
+const fullscreenBtn = document.getElementById('map-fullscreen')
+const mapStage = document.querySelector('.map-stage')
+restartBtn.addEventListener('click', () => { if (!report) return; const wasPlaying = playing; stop(); setFrame(0); if (wasPlaying) play() })
+fullscreenBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
+  else if (mapStage?.requestFullscreen) mapStage.requestFullscreen().catch(() => {})
+})
+document.addEventListener('fullscreenchange', () => {
+  fullscreenBtn.textContent = document.fullscreenElement ? '退出全屏' : '全屏'
+  layoutColumns()
+})
+
 
 layoutColumns()
-show(replayDesktop.sample())
+show(replayDesktop.sample(), '', false)

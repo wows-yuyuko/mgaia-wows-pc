@@ -16,8 +16,13 @@ function metrics(node, hidden) {
     prColor:hidden ? null : node.prInfo?.color,
     frags:avg?.frags, xp:avg?.xp, scoutingDamage:avg?.scoutingDamage, planesKilled:avg?.planesKilled }
 }
-function direct(row) {
-  return ['wg-eu','vortex-eu'].includes(row?.body?.userInfo?.source)
+function direct(row,region) {
+  const source = row?.body?.userInfo?.source
+  return source==='wg-'+region || source==='vortex-'+region
+}
+function findShip(row,shipId) {
+  const list=row?.body?.shipInfo
+  return Array.isArray(list) && list.find(s=>Number(s.shipInfo?.shipId)===Number(shipId))
 }
 function project(player, cache, now=Date.now(), reference) {
   const {region,account,shipId} = player
@@ -26,17 +31,17 @@ function project(player, cache, now=Date.now(), reference) {
   if (flag?.hidden) return {hidden:true}
   const summary = get('summary')
   const ships = get('ships')
-  const hidePr = [summary,ships].some(row=>row?.body?.userInfo?.prStatus===1 || direct(row))
+  const hidePr = [summary,ships].some(row=>row?.body?.userInfo?.prStatus===1 || direct(row,region))
   const result = {}
   if (visible(summary,now)) {
     result.summary = metrics(summary.body.battleTypeInfo?.PVP,hidePr)
     result.summaryTime = summary.at
   }
   if (visible(ships,now)) {
-    const ship = ships.body.shipInfo.find(s=>String(s.shipInfo?.shipId)===String(shipId))
+    const ship = findShip(ships,shipId)
     result.ship = metrics(ship?.typeInfo?.PVP,hidePr)
     result.shipsTime = ships.at
-    if ((reference || direct(ships)) && ![summary,ships].some(row=>row?.body?.userInfo?.prStatus===1)) {
+    if ((reference || direct(ships,region)) && ![summary,ships].some(row=>row?.body?.userInfo?.prStatus===1)) {
       const rating = require('./pr').calculate(ships.body.shipInfo,Number(shipId),reference)
       if (result.ship && rating.battles) {
         if (rating.current) Object.assign(result.ship,rating.current)
@@ -51,4 +56,4 @@ function project(player, cache, now=Date.now(), reference) {
   }
   return result
 }
-module.exports = { metrics, fresh, usable, regions, key, current, visible, privacy, project, direct }
+module.exports = { metrics, fresh, usable, regions, key, current, visible, privacy, project, direct, findShip }

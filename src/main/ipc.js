@@ -127,6 +127,18 @@ function registerIpc(win, panel) {
       if (err.code !== 'ENOENT') throw err
     })
   })
+  handle('replay:stats', fromPanel, ({requestId,region,players}) => {
+    const sender = panel.contents()
+    if (!sender) return
+    const publish = (rows,network) => {
+      if (!sender.isDestroyed() && panel.owns(sender)) {
+        sender.send('replay:stats',{requestId,rows,network})
+      }
+    }
+    live.replayStats(region,players,publish)?.catch(err=>{
+      if (err.name!=='AbortError') publish([],'战绩暂不可用')
+    })
+  })
   handle('replay:analyze', fromPanel, file => {
     const paths = Array.isArray(file) ? file : [file]
     if (!paths.length || paths.length > 15 || paths.some(p => !recent.includes(p))) return { ok: false, message: '请重新选择本地回放文件' }

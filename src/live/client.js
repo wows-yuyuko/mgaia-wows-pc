@@ -1,21 +1,55 @@
-const { regions, current, key, privacy, project, usable, fresh } = require('./stats')
+const { regions, current, key, privacy, project, direct, fresh, visible, findShip } = require('./stats')
 const { randomUUID } = require('node:crypto')
 const { setTimeout: sleep } = require('node:timers/promises')
 
-function batchPlan(players, rows, region, periods, now=Date.now()) {
+// Apply account visibility before any detail, independent of response ordering.
+function mergeRecords(rows,incoming) {
+  const changes=[]
+  for (const row of incoming) {
+    if (!row.key.endsWith(':privacy')) continue
+    const prior=rows.get(row.key)
+    if (prior && (prior.at>row.at || (prior.at===row.at && prior.hidden && !row.hidden))) continue
+    const prefix=row.key.slice(0,-'privacy'.length)
+    if (prior?.hidden && row.hidden===false && !['summary','ships'].every(kind=>
+      incoming.some(r=>r.key===prefix+kind && r.at===row.at && r.body))) continue
+    if (row.hidden || prior?.hidden) {
+      for (const kind of ['summary','ships','today','week']) rows.delete(prefix+kind)
+    }
+    rows.set(row.key,row)
+    changes.push(row)
+  }
+  for (const row of incoming) {
+    if (row.key.endsWith(':privacy')) continue
+    const flag=rows.get(row.key.slice(0,row.key.lastIndexOf(':')+1)+'privacy')
+    if (flag?.hidden || row.at<(flag?.at||0) || row.at<(rows.get(row.key)?.at||0)) continue
+    rows.set(row.key,row)
+    changes.push(row)
+  }
+  return changes
+}
+
+function batchPlan(players, rows, region, now=Date.now()) {
   const items = []
   const seen = new Set()
-  for (const kind of ['summary','ships',...periods]) {
+  for (const kind of ['summary','ships']) {
     for (const p of players) {
       if (!p.account || p.bot || seen.has(kind+':'+p.account)) continue
       const id = p.account
       seen.add(kind+':'+id)
       const flag = rows.get(privacy(region,id))
-      if (flag?.hidden && (kind!=='summary'||current(flag,now))) continue
+      if (flag?.hidden) {
+        if (kind==='summary' && !current(flag,now))
+          items.push({id,kind,at:0,privacyAt:flag.at})
+        continue
+      }
       const row = rows.get(key(region,id,kind))
-      if (!current(row,now)) items.push({id,kind,at:row?.at||0})
-      else if (kind==='ships' && row.body.userInfo?.source!=='vortex-eu' && !row.body.shipInfo.some(s=>Number(s.shipInfo.shipId)===p.shipId))
-        items.push({id,kind:'check',at:row.at})
+      const valid = visible(row,now)
+      const missing = kind==='ships' && valid && !findShip(row,p.shipId)
+      if (!current(row,now) || missing) {
+        const item = {id,kind,at:valid?row.at:0}
+        if (kind==='ships' && Number.isSafeInteger(p.shipId) && p.shipId>0) item.shipId=p.shipId
+        items.push(item)
+      }
     }
   }
   return items
@@ -87,37 +121,31 @@ function createClient(db, client, wait = sleep, fetchBatch = api) {
     const retries = battles.get(battle)
     const session = randomUUID()
     token = session
-    const periods = region==='eu' ? [] : ['today','week'].filter(k=>settings.columns.includes(k))
     const keys = players.filter(p=>p.account&&!p.bot).flatMap(p=>
-      ['privacy','summary','ships',...periods].map(k=>key(region,p.account,k)))
-    const refKey = 'pr:asia'
+      ['privacy','summary','ships'].map(k=>key(region,p.account,k)))
+    const refKey = 'pr:'+region
     const cached = await db.read([...keys,refKey])
     if (signal.aborted) return
-    for (const row of cached) rows.set(row.key,row)
+    for (const row of cached) {
+      // Only reuse player snapshots whose provider matches this realm.
+      if (row.key===refKey || row.key.endsWith(':privacy') || direct(row,region)) rows.set(row.key,row)
+    }
     const table = rows.get(refKey)
     if (table && references.get(region)?.at!==table.at) {
-      try { references.set(region,{at:table.at,ref:normalize('asia',table.data)}) }
+      try { references.set(region,{at:table.at,ref:normalize(region,table.data)}) }
       catch { references.delete(region) }
     }
     const render = () => {
       if (signal.aborted) return
       for (const p of players) {
         p.stats = project({...p,region},rows,Date.now(),references.get(region)?.ref)
-        for (const kind of periods) {
-          const row = rows.get(key(region,p.account,kind))
-          if (!p.stats.hidden && row && Date.now()-row.at<=usable) {
-            const {metrics} = require('./stats')
-            const body = row.body
-            p.stats.summary ??= {}
-            p.stats.ship ??= {}
-            p.stats.summary[kind] = metrics((body.battleTypeInfo||body.battleTypeInfoList)?.PVP,true)?.win
-            const ship = body.shipInfoBattleList?.find(s=>Number(s.shipInfo?.shipId)===p.shipId)
-            p.stats.ship[kind] = metrics(ship?.typeInfo?.PVP,true)?.win
-          }
-        }
       }
       emit()
     }
+    db.onRecords?.(changed=>{
+      if (changed.every(row=>rows.get(row.key)===row)) return // own write
+      if (!signal.aborted && mergeRecords(rows,changed.filter(row=>keys.includes(row.key))).length) render()
+    },signal)
     for (const p of players) delete p.lookup
     render()
     const previous = references.get(region)
@@ -129,21 +157,21 @@ function createClient(db, client, wait = sleep, fetchBatch = api) {
           return
         }
         if (!Number.isSafeInteger(result.at) || result.at<=(previous?.at||0)) throw new Error('PR 版本异常')
-        const ref=normalize('asia',result.data)
+        const ref=normalize(region,result.data)
         await db.write([{key:refKey,at:result.at,data:result.data}])
         if (signal.aborted) return
         lastCheck.set(region,Date.now())
         references.set(region,{at:result.at,ref})
         render()
-      }).catch(()=>{ /* Keep the last validated Asia table for offline use. */ })
+      }).catch(()=>{ /* Keep the last validated regional table for offline use. */ })
     }
-    rank(region,url,signal,board=>{
+    if (settings.ranks !== false) rank(region,url,signal,board=>{
       if (signal.aborted) return
       for (const p of players) p.ranks = board.accounts.get(p.account)||[]
       battle.rankTime = board.version
       emit()
     }).catch(()=>{if (!signal.aborted) { battle.rankWarning='榜单暂未更新'; emit() }})
-    let items = batchPlan(players,rows,region,periods)
+    let items = batchPlan(players,rows,region)
     if (!url) {battle.network='仅本机 · 待配置共享服务';emit();return}
 
     const idOf = x => key(region,x.id,x.kind)
@@ -179,14 +207,15 @@ function createClient(db, client, wait = sleep, fetchBatch = api) {
       let wake = Infinity
       for (const [k,item] of remaining) {
         const retry = retries.get(k)
-        if (rows.get(privacy(region,item.id))?.hidden && item.kind!=='summary') {
+        const marker=rows.get(privacy(region,item.id))
+        if (marker?.hidden && (item.kind!=='summary' || current(marker,now))) {
           remaining.delete(k)
         } else if (retry?.count>2) {
           exhausted.add(k)
           remaining.delete(k)
         } else if (retry?.due>now) {
           wake = Math.min(wake,retry.due)
-        } else items.push(item)
+        } else items.push(marker?.hidden ? {id:item.id,kind:'summary',at:0,privacyAt:marker.at} : item)
       }
       if (!items.length) {
         battle.network = remaining.size ? '等待补查 '+remaining.size+' 项' :
@@ -200,22 +229,12 @@ function createClient(db, client, wait = sleep, fetchBatch = api) {
       try {
         const response = await fetchBatch(url+'/battle',{client,session,region,items},signal)
         if (signal.aborted) return
-        const changes = []
         for (const row of response.rows) {
           if (!keys.includes(row.key)||!Number.isSafeInteger(row.at)) throw new Error('数据格式异常')
-          if (row.hidden) {
-            const prefix = row.key.slice(0,row.key.lastIndexOf(':')+1)
-            for (const kind of ['summary','ships','today','week']) {
-              const k = prefix+kind
-              rows.delete(k)
-              changes.push({key:k,at:row.at,hidden:true})
-            }
-          }
-          if (row.at>=(rows.get(row.key)?.at||0)) {
-            rows.set(row.key,row)
-            changes.push(row)
-          }
+          if (row.key.endsWith(':privacy') ? typeof row.hidden!=='boolean' : !direct(row,region))
+            throw new Error('缓存服务器战绩来源不匹配')
         }
+        const changes = mergeRecords(rows,response.rows)
         if (changes.length) await db.write(changes)
         if (signal.aborted) return
 
@@ -223,7 +242,16 @@ function createClient(db, client, wait = sleep, fetchBatch = api) {
         const failed = new Set(response.failed)
         for (const item of items) {
           const k = idOf(item)
-          if (rows.get(privacy(region,item.id))?.hidden || (!failed.has(k) && !pending.has(k))) {
+          const flag=rows.get(privacy(region,item.id))
+          if (flag?.hidden) {
+            remaining.delete(k)
+            exhausted.delete(k)
+            retries.delete(k)
+            const summary=key(region,item.id,'summary')
+            if (!current(flag) && pending.has(summary)) {
+              remaining.set(summary,{id:item.id,kind:'summary',at:0,privacyAt:flag.at})
+            }
+          } else if (!failed.has(k) && !pending.has(k)) {
             remaining.delete(k)
             retries.delete(k)
           } else if (failed.has(k)) {

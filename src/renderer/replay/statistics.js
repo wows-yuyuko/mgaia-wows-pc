@@ -91,11 +91,22 @@ function renderIncome() {
 function targetDetails(p) {
   const list = p.stats?.targets || []
   if (!list.length) return ''
-  const rows = list.map(t => {
+  // 与 Web DamageTargets 对齐：卡片网格，伤害条按最高伤害归一，悬停看分类型明细。
+  const peak = Math.max(1, ...list.map(t => t.damage || 0))
+  const cards = list.map(t => {
     const opponent = report.players.find(x => String(x.account_id) === t.id || String(x.meta_id) === t.id)
-    const label = opponent ? playerLabel(opponent) + ' · ' + opponent.ship : '未知目标'
-    return '<div class="target-line"><span>' + escapeHtml(label) + (t.sunk ? ' · 击沉' : '') +
-      '</span><b>' + fmtNum(t.damage) + '</b><span>击落 ' + fmtNum(t.planes) + '</span></div>'
+    const clan = opponent && !(typeof anonymous !== 'undefined' && anonymous.checked) && opponent.clan ? '[' + opponent.clan + '] ' : ''
+    const name = opponent ? clan + playerLabel(opponent) : '未知目标'
+    const icon = opponent && typeof shipIcons !== 'undefined' && shipIcons[opponent.shipType]?.src
+    const ship = opponent ? (icon ? '<img class="target-icon" src="' + escapeHtml(icon) + '" alt="">' : '') +
+      escapeHtml((opponent.tier ? opponent.tier + ' ' : '') + (opponent.ship || '')) : ''
+    const tip = (t.byType || []).map(d => d.name + '　' + fmtNum(d.value)).join('\n')
+    const planes = t.planes > 0 ? '<span class="target-planes">击落 ' + fmtNum(t.planes) + '</span>' : ''
+    return '<div class="target-card"' + (tip ? ' title="' + escapeHtml(tip) + '"' : '') + '>' +
+      '<div class="target-name">' + escapeHtml(name) + (t.sunk ? '<span class="target-sunk">击沉</span>' : '') + '</div>' +
+      '<div class="target-ship">' + ship + '</div>' +
+      '<div class="target-nums"><b>' + fmtNum(t.damage) + '</b>' + planes + '</div>' +
+      '<div class="target-bar"><i style="width:' + (100 * (t.damage || 0) / peak).toFixed(1) + '%"></i></div></div>'
   })
-  return '<details><summary>交战目标 · ' + list.length + '</summary>' + rows.join('') + '</details>'
+  return '<details open><summary>交战目标 · ' + list.length + '</summary><div class="target-grid">' + cards.join('') + '</div></details>'
 }

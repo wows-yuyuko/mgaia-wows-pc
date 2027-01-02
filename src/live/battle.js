@@ -44,7 +44,8 @@ async function snapshot(folder, archive, withDamage=true) {
     const matches = records.filter(p=>p.name===v.name)
     const p = matches.length===1?matches[0]:null
     return { index, name:v.name, shipId:v.shipId, ...shipDetails(live,v.shipId,{archive,version,gameDir}), relation:v.relation,
-      account:p?.account, bot:p?.bot, realm:p?.realm?.toLowerCase(), damage:withDamage?p?.damage:null }
+      hp:p?.hp, maxHp:p?.maxHp, hpState:p?.hpState,
+      division:p?.division, account:p?.account, bot:p?.bot, realm:p?.realm?.toLowerCase(), damage:withDamage?p?.damage:null }
   })
   const region = players.find(p=>p.relation===0)?.realm
   return { meta, players, region:regions.includes(region)?region:'', size:stat.size }
@@ -60,7 +61,12 @@ async function settlement(file, battle, archive, scratch) {
     if (!info || !battle.players.every(p=>data.players.some(v=>v.meta_id===battle.meta.vehicles[p.index].id && v.username===p.name))) return false
     for (const p of battle.players) {
       const row = info[p.account]
-      if (row?.name===p.name && Number.isFinite(row.damage)) p.final = row.damage
+      if (row?.name!==p.name) continue
+      if (Number.isFinite(row.damage)) p.final = row.damage
+      if (row.is_alive===false) {
+        p.hp=0
+        p.hpState='sunk'
+      }
     }
     return true
   } finally { await fs.promises.unlink(output).catch(()=>{}) }

@@ -2,33 +2,25 @@
 const { DatabaseSync } = require('node:sqlite')
 const { service } = require('./service')
 const paths = {
-  baseline:'/public/wows/encyclopedia/ship/server/data',
+  baseline:'/public/wows/encyclopedia/pr/server',
   colors:'/public/wows/encyclopedia/pr/list',
-  summary:'/public/wows/account/user/info2', ships:'/public/wows/account/ship/info/list',
-  today:'/public/wows/account/day/info', week:'/public/wows/account/day/list/info',
   catalog:'/public/wows/encyclopedia/ship/search', rank:'/public/rank/yuyuko_ship'
 }
 async function upstream(kind, args) {
-  if (args.server==='eu') {
-    if (kind==='profile') return require('./vortex').profile(args.accountId)
-    if (!process.env.WG_APPLICATION_ID && ['summary','ships'].includes(kind))
-      throw new Error('未配置欧服备用应用 ID')
-    if (kind==='summary' || kind==='ships') return require('./wg').euStats(kind,args.accountId)
-    if (kind==='today' || kind==='week') throw new Error('欧服官方战绩暂缺历史快照')
-  }
+  if (kind==='privacy') return require('./vortex').privacyStatus(args.accountId,args.server)
+  if (kind==='profile') return require('./vortex').profile(args.accountId,args.server)
+  if (kind==='summary' || kind==='ships') return require('./wg').regionStats(kind,args.accountId,args.server)
+  if (!Object.hasOwn(paths,kind)) throw new Error('未启用的查询类别')
   const {server,...rest} = args
   const endpoint = kind==='rank' ? paths.rank+'/'+server : paths[kind]
   const params = new URLSearchParams(kind==='rank'?rest:args)
   const response = await fetch(process.env.WOWS_API.replace(/\/$/,'')+endpoint+'?'+params,{
     signal:AbortSignal.timeout(3 * 60 * 1000),redirect:'error',
-    headers: process.env.WOWS_AUTH ? {Authorization:process.env.WOWS_AUTH} : {}
+    headers: { 'Yuyuko-Client-Type':'PC;'+require('../package.json').version,
+      ...(process.env.WOWS_AUTH ? {Authorization:process.env.WOWS_AUTH} : {}) }
   })
   if (!response.ok) throw new Error('HTTP '+response.status)
   const result = await response.json()
-  // 541 是账号隐私状态，只有玩家战绩接口使用这个语义。
-  if (Number(result.code) === 541 && ['summary','ships','today','week'].includes(kind)) {
-    return { userInfo: { accountId:args.accountId, isHidden:true } }
-  }
   if (result.code!==200) throw new Error('上游接口 '+result.code)
   return result.data
 }
@@ -43,7 +35,7 @@ function maintain(db,date) {
   if (!last||month-last.stamp>=3) {
     const cutoff = new Date(date.getFullYear(),date.getMonth()-3,1)
     cutoff.setDate(Math.min(date.getDate(),new Date(date.getFullYear(),date.getMonth()-2,0).getDate()))
-    db.prepare("DELETE FROM cache WHERE (k LIKE 'stat:%' OR k LIKE 'draft:%') AND stamp<?").run(+cutoff)
+    db.prepare("DELETE FROM cache WHERE ((k LIKE 'stat:%' AND k NOT LIKE 'stat:%:privacy') OR k LIKE 'draft:%') AND stamp<?").run(+cutoff)
     db.prepare("INSERT OR REPLACE INTO cache VALUES('maintenance',?,'{}')").run(month)
   }
 }
@@ -56,7 +48,7 @@ if (require.main===module) {
   const {refreshReference} = require('./reference')
   async function refreshTables() {
     try { await refreshReference(db,upstream) }
-    catch (err) { console.warn('亚服 PR 基准同步失败，保留上次版本',err.message) }
+    catch (err) { console.warn('分区 PR 基准同步失败，保留上次版本',err.message) }
   }
   let refreshing=false
   function refresh() {

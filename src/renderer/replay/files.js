@@ -19,10 +19,11 @@ async function parseBatch(files) {
   try {
     let parsed = 0
     const result = await replayDesktop.batch(files, async data => {
-      await show(data)
+      await show(data, '', false)
       parsed++
     })
     if (!result) return
+    if (parsed && report) loadRecords(report,latestRequest)
     statusEl.textContent = '本地解析完成 ' + parsed + ' / ' + result.count +
       ' · 可从最近回放重新打开' + (result.errors.length ? ' · ' + result.errors.join('；') : '')
     statusEl.title = statusEl.textContent

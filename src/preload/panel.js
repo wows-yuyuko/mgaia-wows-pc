@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('wowsDesktop', {
   clearRecent: () => ipcRenderer.invoke('replay:clear-recent'),
   analyzeReplay: (file) => ipcRenderer.invoke('replay:analyze', file),
   analyzeSample: () => ipcRenderer.invoke('replay:sample'),
+  replayStats: payload => ipcRenderer.invoke('replay:stats', payload),
+  onReplayStats: cb => ipcRenderer.on('replay:stats', (_, data) => cb(data)),
   openRecord: payload => ipcRenderer.invoke('record:open', payload),
   // 本地回放页：接收外层的可用内容区尺寸和主题
   onHostLayout: (cb) => {

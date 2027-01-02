@@ -74,6 +74,9 @@ function renderStats(player) {
   const lines = [summary]
   const ribbons = Object.entries(stats.ribbons || {}).filter(([, count]) => count > 0)
   if (ribbons.length) lines.push('勋带：' + ribbons.map(([name, count]) => name + ' × ' + fmtNum(count)).join(' · '))
+  const lost = Object.entries(stats.planesLostByType || {}).filter(([, n]) => n > 0)
+  if (lost.length) lines.push('飞机损失：' + lost.map(([name, count]) => name + ' × ' + fmtNum(count)).join(' · '))
+  if (stats.planesKilledByFighter > 0) lines.push('战斗机击落：' + fmtNum(stats.planesKilledByFighter))
   if (stats.contributions) {
     const [trade, dpm, spot, tank] = stats.contributions
     lines.push('效率分 ' + fmtNum(stats.efficiency) + '　个人战力 ' + fmtNum(stats.power) +

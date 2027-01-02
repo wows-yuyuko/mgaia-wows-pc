@@ -45,7 +45,7 @@ class Cache {
                     foreach (var pair in q) {
                         string key = Quote(pair.Key);
                         if (pair.Key == "clean") {
-                            Exec("DELETE FROM cache WHERE k LIKE 'stat:%' AND stamp < " + long.Parse(pair.Value));
+                            Exec("DELETE FROM cache WHERE k LIKE 'stat:%' AND k NOT LIKE 'stat:%:privacy' AND stamp < " + long.Parse(pair.Value));
                             Exec("SELECT changes()", (ctx,n,v,h)=>{result.Add(Marshal.PtrToStringAnsi(Marshal.ReadIntPtr(v)));return 0;});
                         } else if (pair.Value == null) {
                             Exec("SELECT body FROM cache WHERE k=" + key, (ctx,n,v,h)=>{
@@ -61,7 +61,21 @@ class Cache {
                             Exec("DELETE FROM cache WHERE k="+key);
                         } else {
                             var stamp = long.Parse(pair.Value.Split(':')[0]);
-                            string body = Quote(pair.Value.Substring(pair.Value.IndexOf(':')+1));
+                            string jsonBody = pair.Value.Substring(pair.Value.IndexOf(':')+1);
+                            if (pair.Key.StartsWith("stat:")) {
+                                string prefix = pair.Key.Substring(0,pair.Key.LastIndexOf(':')+1);
+                                string flag = Quote(prefix+"privacy");
+                                bool marker = pair.Key == prefix+"privacy";
+                                bool hide = marker && json.Deserialize<Dictionary<string,object>>(jsonBody)["hidden"].Equals(true);
+                                // A late public detail cannot undo a hidden marker, even in a different session.
+                                string blocked = "stamp>"+stamp;
+                                if (!hide) blocked += " OR ("+(marker ? "stamp="+stamp+" AND " : "")+"body LIKE '%\"hidden\":true%')";
+                                bool skip = false;
+                                Exec("SELECT 1 FROM cache WHERE k="+flag+" AND ("+blocked+")", (ctx,n,v,h)=>{skip=true;return 0;});
+                                if (skip) continue;
+                                if (hide) Exec("DELETE FROM cache WHERE k LIKE "+Quote(prefix+"%"));
+                            }
+                            string body = Quote(jsonBody);
                             Exec("INSERT OR REPLACE INTO cache SELECT "+key+","+stamp+","+body+" WHERE NOT EXISTS(SELECT 1 FROM cache WHERE k="+key+" AND stamp>"+stamp+")");
                         }
                     }

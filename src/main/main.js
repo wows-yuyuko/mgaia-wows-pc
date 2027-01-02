@@ -1,4 +1,4 @@
-const { app, BrowserWindow } = require('electron')
+const { app, BrowserWindow, screen } = require('electron')
 const path = require('path')
 const { injectSite } = require('../inject/site')
 const { createPanel } = require('./panel')
@@ -14,11 +14,14 @@ function targetUrl() {
 }
 
 function createWindow() {
+  const { workAreaSize, scaleFactor } = screen.getPrimaryDisplay()
+  // Electron takes logical pixels. Match the short edge of a 4K display.
+  const width = Math.min(workAreaSize.width, Math.max(1200, Math.round(2160 / scaleFactor)))
   const win = new BrowserWindow({
-    width: 1500,
-    height: 1000,
-    minWidth: 1200,
-    minHeight: 600,
+    width,
+    height: Math.min(1000, workAreaSize.height),
+    minWidth: Math.min(1200, workAreaSize.width),
+    minHeight: Math.min(600, workAreaSize.height),
     autoHideMenuBar: true,
     webPreferences: {
       preload: PRELOAD,

@@ -272,3 +272,19 @@ main[hidden] { display: none; }
 
 #parse-state #parse-message { color: #be3944; }
 html[data-theme="dark"] #parse-state #parse-message { color: #ff9999; }
+
+.record-name, .record-pr { display: block; overflow: hidden; text-overflow: ellipsis; }
+.record-pr { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.record-detail { margin-block: 5px; font-variant-numeric: tabular-nums; }
+
+/* 交战目标卡片（对齐 Web DamageTargets） */
+.target-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; padding: 6px 0; }
+.target-card { border: 1px solid var(--card-line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 3px; }
+.target-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.target-sunk { margin-left: 6px; color: #e5534b; font-weight: 700; }
+.target-ship { display: flex; align-items: center; gap: 4px; opacity: .85; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.target-icon { width: 18px; height: 12px; object-fit: contain; }
+.target-nums { display: flex; justify-content: space-between; align-items: baseline; }
+.target-planes { opacity: .8; }
+.target-bar { height: 4px; background: var(--card-line); border-radius: 2px; overflow: hidden; }
+.target-bar i { display: block; height: 100%; background: #e89938; }

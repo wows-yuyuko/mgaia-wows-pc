@@ -1,10 +1,14 @@
-// Public EU random-battle records. No game session, application ID or SDK.
+// Public random-battle records. Each account belongs to one realm.
+const hosts = {
+  eu:'vortex.worldofwarships.eu', na:'vortex.worldofwarships.com',
+  asia:'vortex.worldofwarships.asia', cn:'vortex.wowsgame.cn', ru:'vortex.korabli.su'
+}
 const {stats} = require('./wg')
 
-function parseProfile(payload, account) {
+function parseProfile(payload, account, region) {
   const record = payload?.data?.[account]
   if (payload?.status!=='ok' || !record) throw new Error('Vortex 未返回玩家记录')
-  const userInfo = {accountId:account,source:'vortex-eu'}
+  const userInfo = {accountId:account,source:'vortex-'+region}
   if (record.hidden_profile===true) return {userInfo:{...userInfo,isHidden:true}}
   if (record.visibility_settings!==false || !record.statistics || Array.isArray(record.statistics) ||
       typeof record.statistics!=='object') throw new Error('Vortex 公开状态或分舰数据异常')
@@ -34,23 +38,40 @@ function parseProfile(payload, account) {
   return {userInfo,battleTypeInfo:{PVP:{battleInfo:stats(totals)}},shipInfo}
 }
 
-async function profile(account) {
+async function load(account,region,path) {
+  if (!Object.hasOwn(hosts,region)) throw new Error('未知区服')
   if (!Number.isSafeInteger(account) || account<=0) throw new Error('玩家编号无效')
-  const url = 'https://vortex.worldofwarships.eu/api/accounts/'+account+'/ships/pvp/'
+  const url = 'https://'+hosts[region]+'/api/accounts/'+account+'/'+path
   let response
   try {
-    response = await fetch(url,{signal:AbortSignal.timeout(180000),redirect:'error'})
-  } catch {
-    throw Object.assign(new Error('Vortex 连接失败或超时'),{allowFallback:true})
+    response = await fetch(url,{signal:AbortSignal.timeout(180000),redirect:'manual'})
+  } catch (err) {
+    throw Object.assign(new Error('Vortex 连接失败或超时'),{allowFallback:err instanceof TypeError || err.name==='TimeoutError'})
   }
   if (!response.ok) throw Object.assign(new Error('Vortex HTTP '+response.status),
     {allowFallback:response.status>=500})
   let json
   try { json = await response.json() }
   catch (err) {
-    throw Object.assign(new Error('Vortex 响应读取失败'),{allowFallback:err.name==='TimeoutError'})
+    throw Object.assign(new Error('Vortex 响应读取失败'),{allowFallback:err.name==='TimeoutError' || err.cause?.code==='UND_ERR_SOCKET' || err.cause?.code==='ECONNRESET'})
   }
-  return parseProfile(json,account)
+  return json
 }
 
-module.exports = {profile,parseProfile}
+// A known hidden account must be explicitly public before fetching any ship list.
+async function privacyStatus(account,region) {
+  const json = await load(account,region,'')
+  const record = json?.data?.[account]
+  if (json?.status!=='ok' || !record) throw new Error('账号公开状态缺失')
+  const userInfo = {accountId:account,source:'vortex-'+region}
+  if (record.hidden_profile===true) return {userInfo:{...userInfo,isHidden:true}}
+  if (record.visibility_settings!==false || record.hidden_profile!=null && record.hidden_profile!==false)
+    throw new Error('账号公开状态不明确')
+  return {userInfo:{...userInfo,isHidden:false}}
+}
+
+async function profile(account,region) {
+  return parseProfile(await load(account,region,'ships/pvp/'),account,region)
+}
+
+module.exports = {profile,parseProfile,privacyStatus}

@@ -1,11 +1,13 @@
 const http = require('node:http')
 const { createHash } = require('node:crypto')
 const { gzipSync } = require('node:zlib')
-const { regions, key, privacy, current, visible } = require('../src/live/stats')
+const { regions, key, privacy, current, visible, direct } = require('../src/live/stats')
 const { queue } = require('./queue')
 const { syncRanks } = require('./sync')
 
-function service(db, upstream) {
+function service(db, upstream, {vortexEU=true}={}) {
+  const combined = (region,kind) => vortexEU && region==='eu' && ['summary','ships'].includes(kind)
+  const flightKey = (region,id,kind) => key(region,id,combined(region,kind)?'profile':kind)
   const schedule = queue()
   const flights = new Map()
   const sessions = new Map()
@@ -25,7 +27,8 @@ function service(db, upstream) {
     bucket.tokens -= cost
   }
   function request(region, account, kind, client, session) {
-    const k = key(region,account,kind)
+    const k = flightKey(region,account,kind)
+    if (combined(region,kind)) kind='profile'
     if (flights.has(k)) {
       flights.get(k).set(client,session)
       return
@@ -34,7 +37,7 @@ function service(db, upstream) {
     flights.set(k,listeners)
     const flag = privacy(region,account)
     const obsolete = () => !Array.from(listeners).some(([id,s]) => sessions.get(id)?.session===s)
-    schedule(k,kind==='summary'?0:kind==='ships'?1:2,async()=>{
+    async function load(kind) {
       if (current(get(flag)) && get(flag).hidden) return
       const started = Date.now()
       const data = await upstream(kind, {server:region, accountId:account})
@@ -52,9 +55,28 @@ function service(db, upstream) {
       if (!data || (kind==='summary' && !data.battleTypeInfo) ||
         (kind==='ships' && !Array.isArray(data.shipInfo))) throw new Error('接口缺少战绩')
       if (data.userInfo?.accountId && String(data.userInfo.accountId)!==String(account)) throw new Error('账号不符')
-      save({key:k,at,body:data})
+      if (kind==='profile') {
+        if (!data.battleTypeInfo || !Array.isArray(data.shipInfo)) throw new Error('档案缺少战绩')
+        const {userInfo,battleTypeInfo,shipInfo} = data
+        db.exec('BEGIN')
+        try {
+          save({key:key(region,account,'summary'),at,body:{userInfo,battleTypeInfo}})
+          save({key:key(region,account,'ships'),at,body:{userInfo,shipInfo}})
+          save({key:flag,at,hidden:false})
+          db.exec('COMMIT')
+        } catch (err) { db.exec('ROLLBACK'); throw err }
+        return
+      }
+      save({key:key(region,account,kind),at,body:data})
       if (kind==='summary') save({key:flag,at,hidden:false})
-    },obsolete).catch(err=>{
+    }
+    const priority = kind==='ships'?1:['profile','summary'].includes(kind)?0:2
+    schedule(k,priority,()=>load(kind),obsolete).catch(async err=>{
+      if (kind!=='profile' || !process.env.WG_APPLICATION_ID || obsolete() || !err.allowFallback) throw err
+      // Schedule each fallback separately so all HTTP requests count against the shared budget.
+      await schedule(k+':summary',0,()=>load('summary'),obsolete)
+      if (!get(flag)?.hidden) await schedule(k+':ships',1,()=>load('ships'),obsolete)
+    }).catch(err=>{
       if (!obsolete()) {
         failures.set(k,Date.now()+60000)
         console.warn(kind,err.message)
@@ -79,16 +101,20 @@ function service(db, upstream) {
       const hidden = get(privacy(region,id))
       if (hidden?.hidden) {
         rows.set(hidden.key,hidden)
-        if (!current(hidden) && kind!=='check' && !(failures.get(key(region,id,'summary'))>Date.now()))
+        if (!current(hidden) && kind!=='check' && !(failures.get(flightKey(region,id,'summary'))>Date.now()))
           request(region,id,'summary',client,session)
         continue
       }
       const k = key(region,id,kind==='check'?'ships':kind)
-      const row = get(k)
+      // The public profile only includes cumulative statistics.
+      if (region==='eu' && vortexEU && ['today','week'].includes(kind)) continue
+      const cached = get(k)
+      const row = combined(region,kind) && !direct(cached) ? null : cached
+      const job = flightKey(region,id,kind==='check'?'ships':kind)
       if (visible(row) && row.at>Number(at||0)) rows.set(k,row)
-      if (kind==='check'||current(row)) continue
-      if (failures.get(k)>Date.now()) { failed.push(k); continue }
-      if (flights.size>=1500 && !flights.has(k)) { failed.push(k); continue }
+      if ((kind==='check' && row)||current(row)) continue
+      if (failures.get(job)>Date.now()) { failed.push(k); continue }
+      if (flights.size>=1500 && !flights.has(job)) { failed.push(k); continue }
       request(region,id,kind,client,session)
       pending.push(k)
     }
@@ -110,6 +136,12 @@ function service(db, upstream) {
       budget('http:'+ip,1,900)
       const url = new URL(req.url,'http://localhost')
       const region = url.searchParams.get('region')
+      if (req.method==='GET' && regions.includes(region) && url.pathname==='/pr') {
+        const table=get('pr:asia')
+        if (!table) return send({error:'暂无亚服基准'},503)
+        if (Number(url.searchParams.get('version'))===table.at) return send({at:table.at})
+        return send(table)
+      }
       if (req.method==='GET' && regions.includes(region) && url.pathname==='/ranks') {
         const version = get('version:'+region)?.at
         if (!version) return send({error:'等待首次同步'},503)

@@ -18,11 +18,11 @@ function dataset(meta, archive) {
   }
   throw new Error('此客户端构建尚无已验证的解析表：'+version)
 }
-function label(live,id,options) {
+function shipDetails(live,id,options) {
   const key = [live, options && options.archive, options && options.gameDir, options && options.version].join('|')
   if (!names.has(key)) names.set(key,[loadShips(live, options),loadLang(live)])
   const ship = shipNames(...names.get(key),id)
-  return ship.cn||ship.index||String(id)
+  return { shipName:ship.cn||ship.index||String(id), shipType:ship.type, tier:ship.tier, shipIndex:ship.index }
 }
 async function snapshot(folder, archive, withDamage=true) {
   const header = path.join(folder,'tempArenaInfo.json')
@@ -43,7 +43,7 @@ async function snapshot(folder, archive, withDamage=true) {
   const players = meta.vehicles.map((v,index)=>{
     const matches = records.filter(p=>p.name===v.name)
     const p = matches.length===1?matches[0]:null
-    return { index, name:v.name, shipId:v.shipId, shipName:label(live,v.shipId,{archive,version,gameDir}), relation:v.relation,
+    return { index, name:v.name, shipId:v.shipId, ...shipDetails(live,v.shipId,{archive,version,gameDir}), relation:v.relation,
       account:p?.account, bot:p?.bot, realm:p?.realm?.toLowerCase(), damage:withDamage?p?.damage:null }
   })
   const region = players.find(p=>p.relation===0)?.realm
@@ -65,4 +65,8 @@ async function settlement(file, battle, archive, scratch) {
     return true
   } finally { await fs.promises.unlink(output).catch(()=>{}) }
 }
+function label(live,id,options) {
+  return shipDetails(live,id,options).shipName
+}
+
 module.exports = {snapshot,settlement,label,dataset}

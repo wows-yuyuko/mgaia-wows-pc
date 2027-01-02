@@ -1,0 +1,13 @@
+{
+  "name": "mgaia-wows-pc",
+  "version": "0.0.1",
+  "description": "战舰世界回放站点的 Electron 桌面壳",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^33.2.1"
+  }
+}

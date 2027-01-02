@@ -1,0 +1,114 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: #edf4fb;
+  color: #1f2a37;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: auto;
+}
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: #fff;
+  border-bottom: 1px solid #d7e3f0;
+  flex: 0 0 auto;
+}
+header > div:first-child { min-width: 0; }
+h1 { margin: 0; font-size: 20px; }
+#status { margin: 4px 0 0; color: #5b6b7c; font-size: 13px; overflow-wrap: anywhere; }
+.actions { display: flex; gap: 8px; flex: 0 0 auto; }
+button { border: 0; background: #126cd6; color: #fff; border-radius: 6px; padding: 8px 12px; cursor: pointer; white-space: nowrap; }
+button:disabled { opacity: .6; cursor: default; }
+.summary { padding: 10px 18px; display: flex; gap: 8px 18px; flex-wrap: wrap; background: #f7fbff; flex: 0 0 auto; }
+.summary b { color: #126cd6; }
+main {
+  display: grid;
+  grid-template-columns: fit-content(560px) minmax(0, 1fr) clamp(260px, 17vw, 360px);
+  gap: 16px;
+  padding: 16px 18px 20px;
+  align-items: start;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.report { min-width: 0; }
+.report .team { background: #fff; border-radius: 10px; margin-bottom: 12px; overflow: auto; }
+.report .team h2 { margin: 0; padding: 10px 12px; font-size: 15px; background: #e7f0fb; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 5px; text-align: left; border-bottom: 1px solid #eef3f8; white-space: nowrap; }
+tr { cursor: pointer; }
+tr.self { background: #fff6d8; }
+tr.active { outline: 2px solid #126cd6; outline-offset: -2px; }
+.dead { color: #8a97a6; }
+.detail { contain: inline-size; overflow-wrap: anywhere; background: #fff; border-radius: 10px; padding: 12px; min-height: 80px; font-size: 13px; line-height: 1.6; }
+.map-pane {
+  background: #0f1722;
+  border-radius: 10px;
+  padding: 10px;
+  min-width: 0;
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  justify-self: center;
+  width: 100%;
+  max-width: max(320px, calc(100vh - 197px));
+  height: auto;
+}
+.map-stage { min-width: 0; display: flex; flex-direction: column; }
+canvas { width: 100%; height: auto; display: block; background: #123; aspect-ratio: 1 / 1; }
+.controls { display: flex; align-items: center; gap: 10px; margin-top: 8px; color: #e5eef8; flex: 0 0 auto; }
+.controls input { flex: 1; min-width: 0; }
+.chat {
+  margin: 0;
+  background: #132033;
+  border: 1px solid #24364e;
+  border-radius: 10px;
+  padding: 12px 14px;
+  color: #e5eef8;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 12px;
+  align-self: start;
+  height: calc(100vh - 154px);
+  min-height: 360px;
+  overflow: hidden;
+}
+.chat h2 { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 1px solid #2b3d54; font-size: 15px; flex: 0 0 auto; }
+#chat { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; color-scheme: dark; }
+.chat-line { padding: 2px 0; }
+.chat-line.future { opacity: .35; }
+.chat-line .time { color: #8fb4d8; margin-right: 6px; }
+.chat-line .ch { color: #9ad0a8; margin-right: 6px; }
+.chat-line.team .ch { color: #f0c36a; }
+
+@media (max-width: 1099px) {
+  main {
+    grid-template-columns: minmax(0, 1fr) clamp(240px, 28vw, 300px);
+  }
+  .map-pane { grid-column: 1; order: 0; }
+  .chat { grid-column: 2; order: 0; height: calc(100vh - 154px); }
+  .report { grid-column: 1 / -1; order: 1; }
+}
+
+@media (max-width: 720px) {
+  header { flex-direction: column; align-items: stretch; }
+  .actions { width: 100%; }
+  .actions button { flex: 1; }
+  main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+  .summary { padding: 8px 12px; }
+  table { font-size: 12px; }
+  .map-pane { position: static; grid-column: 1; width: 100%; max-width: 100%; }
+  .chat { position: static; grid-column: 1; height: min(70vh, 600px); min-height: 280px; }
+  .report { grid-column: 1; }
+}

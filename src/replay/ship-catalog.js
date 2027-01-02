@@ -174,7 +174,16 @@ function mergeShips(base, extra) {
   if (!extra) return base
   const ships = { ...base }
   for (const [id, ship] of Object.entries(extra)) {
-    if (!ships[id]) ships[id] = ship
+    const existing = ships[id]
+    if (!existing) ships[id] = ship
+    else if (!existing.tier || !existing.type || !existing.index) {
+      ships[id] = {
+        ...existing,
+        tier: existing.tier || ship.tier,
+        type: existing.type || ship.type,
+        index: existing.index || ship.index
+      }
+    }
   }
   return ships
 }

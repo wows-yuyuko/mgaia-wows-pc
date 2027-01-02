@@ -6,3 +6,4 @@ build/
 temp/
 live-service.json
 shared.sqlite
+/server/.env

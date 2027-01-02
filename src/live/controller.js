@@ -97,7 +97,20 @@ function createLive(home, archive, notify) {
       if (!info || !stat?.size) {
         if (!battle) {status=stat?'等待双方名单':'等待新对局';return}
         if (battle.finished) return
-        if (!battle.ended) {battle.ended=Date.now();status='等待结算战报'}
+        if (!battle.ended) {
+          client.stop()
+          battle.ended=Date.now()
+          status='等待结算战报'
+          let missing=0
+          for (const player of battle.players) {
+            for (const kind of Object.keys(player.lookup||{})) {
+              if (player.lookup[kind]!=='查询失败') player.lookup[kind]='本局未查到'
+              missing++
+            }
+          }
+          battle.network=missing ? '本局未查到 '+missing+' 项' : ''
+          emit()
+        }
         if (Date.now()-battle.ended>120000) {battle.finished=true;status='未收到结算 · 保留已观测值';return}
         const current=battle
         const files = fs.readdirSync(folder).filter(n=>/\.wowsreplay$/i.test(n) && !/^temp\./i.test(n))

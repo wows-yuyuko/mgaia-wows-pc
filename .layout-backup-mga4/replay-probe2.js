@@ -1,0 +1,1 @@
+JSON.stringify({inner:[innerWidth,innerHeight], outer:[outerWidth,outerHeight], dpr:devicePixelRatio, vv:[visualViewport.width, visualViewport.height, visualViewport.scale], screen:[screen.width, screen.height], body:[document.body.scrollWidth, document.body.scrollHeight]})

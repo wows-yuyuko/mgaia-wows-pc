@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>回放分析</title>
+  <link rel="stylesheet" href="./replay.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>回放分析</h1>
+      <p id="status">正在解析示例回放…</p>
+    </div>
+    <div class="actions">
+      <button id="sample" type="button">打开示例回放</button>
+      <button id="pick" type="button">选择回放文件</button>
+    </div>
+  </header>
+  <section id="summary" class="summary" hidden></section>
+  <main>
+    <section class="report">
+      <div id="teams"></div>
+      <div id="detail" class="detail"></div>
+    </section>
+    <section class="map-pane">
+      <div class="map-stage">
+        <canvas id="map" width="720" height="720"></canvas>
+        <div class="controls">
+          <button id="play" type="button">播放</button>
+          <input id="timeline" type="range" min="0" max="0" value="0" />
+          <span id="clock">0:00</span>
+        </div>
+      </div>
+    </section>
+    <section class="chat">
+      <h2>聊天</h2>
+      <div id="chat"></div>
+    </section>
+  </main>
+  <script src="./replay.js"></script>
+</body>
+</html>

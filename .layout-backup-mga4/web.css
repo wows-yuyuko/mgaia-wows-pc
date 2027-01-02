@@ -1,0 +1,28 @@
+﻿#wd-local .nav-group-title {
+  padding: 16px 12px 6px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+#wd-local .nav-group-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mn-drawer #wd-local .nav-group-title {
+  padding: 16px 4px 8px;
+}
+.mn-drawer #wd-local .nav-group-items {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+html.wd-local-on .sidebar-item--active:not(.wd-local-item),
+html.wd-local-on .sidebar-item--active:not(.wd-local-item):hover {
+  background: transparent;
+  color: var(--text-1);
+  font-weight: inherit;
+}
+html.wd-local-on .sidebar-item--active:not(.wd-local-item) .sidebar-icon {
+  color: var(--nav-icon);
+}

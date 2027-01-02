@@ -29,13 +29,26 @@ function details(p,match) {
   }
   $('detail').showModal()
 }
+const shipClasses = ['AirCarrier','Battleship','Cruiser','Destroyer','Submarine']
+// 舰船编号第二位是国家代码。同舰种、同等级按游戏阵营顺序排列。
+const nationOrder = ['J','A','R','G','B','F','I','V','W','H','S','U','X','Z']
+function nationRank(player) {
+  const rank = nationOrder.indexOf(player.shipIndex?.[1])
+  return rank < 0 ? nationOrder.length : rank
+}
+function tabOrder(a,b) {
+  const classOrder = p => shipClasses.indexOf(p.shipType) < 0 ? shipClasses.length : shipClasses.indexOf(p.shipType)
+  return classOrder(a)-classOrder(b) || Number(b.tier||0)-Number(a.tier||0) ||
+    nationRank(a)-nationRank(b) || (a.shipIndex||'').localeCompare(b.shipIndex||'') || a.index-b.index
+}
+
 function drawTeam(id,players,match,cols) {
   const target=$(id)
   const scroll=target.parentElement.scrollLeft
   const table=document.createElement('table')
   const head=add(table,'tr')
   for (const text of ['玩家 / 舰船','统计',...cols.map(k=>k==='observed'&&match.finished&&players.some(p=>p.final!=null)?'本局伤害':fields[k])]) add(head,'th',text)
-  for (const p of players) {
+  for (const p of [...players].sort(tabOrder)) {
     const stats=p.stats||{}
     for (const kind of ['summary','ship']) {
       const top=kind==='summary'
@@ -43,7 +56,9 @@ function drawTeam(id,players,match,cols) {
       if (top) {
         const name=add(row,'td')
         name.rowSpan=2
-        add(name,'span',(p.relation===0?'★ ':'')+p.name,'name').title=p.name
+        const playerName=add(name,'span',(p.relation===0?'★ ':'')+p.name,'name')
+        playerName.title=p.name
+        if (!stats.hidden && stats.summary?.prColor) playerName.style.color=stats.summary.prColor
         add(name,'span',p.shipName,'ship').title=p.shipName
         if (p.ranks?.length && !stats.hidden) {
           const current=p.ranks.find(r=>r.ship===p.shipId)
@@ -52,16 +67,27 @@ function drawTeam(id,players,match,cols) {
           add(name,'button',rank,'rank').onclick=()=>details(p,match)
         }
       }
+      if (stats.hidden && !top) continue
       const time=top?stats.summaryTime:stats.shipsTime
       const stale=time && Date.now()-time>=21600000
       const label=add(row,'td',top?'总览':'单舰',stale?'mode old':'mode')
       if (time) label.title='更新于 '+stamp(time)
       if (stale) add(label,'div',new Date(time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))
-      const reason=p.bot?'电脑':!p.account?'待识别':stats.hidden?'战绩已隐藏':!match.region?'待选区服':
-        !stats[kind]?(time?'暂无记录':match.network?.startsWith('待查询')?'排队中':'暂无数据'):''
+      const reason=p.bot?'电脑':!p.account?'待识别':!match.region?'待选区服':
+        !stats[kind]?(time?'暂无记录':p.lookup?.[kind]||'暂无数据'):''
       const metrics=cols.filter(k=>k!=='observed')
-      if (reason && metrics.length) add(row,'td',reason,'mode').colSpan=metrics.length
-      else for (const k of metrics) add(row,'td',number(stats[kind]?.[k],k))
+      if (stats.hidden) {
+        label.textContent = '隐藏战绩'
+        label.rowSpan = 2
+        label.colSpan = metrics.length + 1
+      } else if (reason && metrics.length) add(row,'td',reason,'mode').colSpan=metrics.length
+      else for (const k of metrics) {
+        const info=stats[kind]
+        const metric=add(row,'td',k==='pr' && info?.prNote ? info.prNote : number(info?.[k],k))
+        if (match.region==='eu' && ['today','week'].includes(k)) metric.title='欧服公开档案仅提供累计随机战数据'
+        if (k==='pr' && info?.excluded) metric.title='有 '+info.excluded+' 场缺少基准，未计入 PR'
+        if (k==='pr' && stats[kind]?.prColor) metric.style.color=stats[kind].prColor
+      }
       if (top&&cols.includes('observed')) {
         const cell=add(row,'td',number(p.final??p.damage))
         cell.rowSpan=2
